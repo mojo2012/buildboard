@@ -1,0 +1,29 @@
+# EditorConfig helps developers define and maintain consistent
+# coding styles between different editors and IDEs
+# editorconfig.org
+
+# Top-most EditorConfig file
+root = true
+
+# Global settings
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true
+
+# TypeScript files: Use tabs for indentation, tab width = 4 spaces
+[*.ts]
+indent_style = tab
+tab_width = 4
+
+# HTML and CSS files: Use spaces for indentation, indent size = 2 spaces
+[*.{html,css}]
+indent_style = space
+indent_size = 2
+
+# Optional: You might want to add settings for other file types like JSON, YAML, Markdown, etc.
+# Example:
+# [*.{json,yml,yaml,md}]
+# indent_style = space
+# indent_size = 2

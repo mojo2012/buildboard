@@ -1,0 +1,14 @@
+<svg class="symbol-git-branch-outline plugin-ionicons-api icon-md" tooltip="Multibranch Pipeline"
+	xmlns="http://www.w3.org/2000/svg" aria-hidden="true" viewBox="0 0 512 512"
+	title="Multibranch Pipeline">
+	<circle cx="160" cy="96" fill="none" r="48" stroke="currentColor" stroke-linecap="round"
+		stroke-linejoin="round" stroke-width="32"></circle>
+	<circle cx="160" cy="416" fill="none" r="48" stroke="currentColor" stroke-linecap="round"
+		stroke-linejoin="round" stroke-width="32"></circle>
+	<path d="M160 368V144" fill="none" stroke="currentColor" stroke-linecap="round"
+		stroke-linejoin="round" stroke-width="32"></path>
+	<circle cx="352" cy="160" fill="none" r="48" stroke="currentColor" stroke-linecap="round"
+		stroke-linejoin="round" stroke-width="32"></circle>
+	<path d="M352 208c0 128-192 48-192 160" fill="none" stroke="currentColor" stroke-linecap="round"
+		stroke-linejoin="round" stroke-width="32"></path>
+</svg>
