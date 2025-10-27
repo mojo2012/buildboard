@@ -1,4 +1,4 @@
-import { JenkinsApi } from "#app/api/jenkins.api.ts";
+import { JenkinsApi } from "#app/api/JenkinsApi.ts";
 
 // Usage example
 async function example() {

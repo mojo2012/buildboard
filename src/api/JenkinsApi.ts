@@ -8,7 +8,6 @@
 
 import { Buffer } from "buffer";
 
-
 /**
  * Tree node interface for visualization
  */
@@ -59,6 +58,7 @@ export interface JenkinsJob extends JenkinsItemBase {
 	inQueue: boolean;
 	lastBuild?: JenkinsBuild;
 	healthReport: JenkinsHealthReport[];
+	builds: JenkinsBuild[]
 }
 
 export interface JenkinsMultiBranchPipeline extends JenkinsItemBase {
@@ -90,11 +90,25 @@ export interface JenkinsBuild {
 	id: string;
 	number: number;
 	url: string;
-	result?: "SUCCESS" | "FAILURE" | "UNSTABLE" | "ABORTED" | "NOT_BUILT" | "IN_PROGRESS";
+	result?:
+		| "SUCCESS"
+		| "FAILURE"
+		| "UNSTABLE"
+		| "ABORTED"
+		| "NOT_BUILT"
+		| "IN_PROGRESS";
 	building: boolean;
 	timestamp: number;
 	duration: number;
 	estimatedDuration: number;
+	builtOn?: string;
+	actions?: any[];
+	changeSet?: object;
+	causes?: Array<{
+		shortDescription: string;
+		userId?: string;
+		userName?: string;
+	}>;
 }
 
 export interface JenkinsHealthReport {
@@ -121,7 +135,7 @@ export interface JenkinsApiResponse {
 	description?: string;
 	buildable?: boolean;
 	inQueue?: boolean;
-	healthReport?: Array<{description: string; score: number}>;
+	healthReport?: Array<{ description: string; score: number }>;
 	lastBuild?: {
 		id: string;
 		number: number;
@@ -133,7 +147,7 @@ export interface JenkinsApiResponse {
 		estimatedDuration: number;
 	};
 	jobs?: JenkinsApiResponse[];
-	axes?: Array<{name: string; values: string[]}>;
+	axes?: Array<{ name: string; values: string[] }>;
 }
 
 export interface JenkinsRootResponse {
@@ -154,16 +168,19 @@ export class JenkinsApi {
 		).toString("base64");
 
 		this.headers = {
-			"Authorization": `Basic ${authString}`,
+			Authorization: `Basic ${authString}`,
 			"Content-Type": "application/json",
-			"Accept": "application/json",
+			Accept: "application/json",
 		};
 	}
 
 	/**
 	 * Helper method to make API requests
 	 */
-	private async request<T>(path: string, params: Record<string, string> = {}): Promise<T> {
+	private async request<T>(
+		path: string,
+		params: Record<string, string> = {}
+	): Promise<T> {
 		const url = new URL("." + path, this.credentials.baseUrl);
 
 		// Add query parameters
@@ -177,7 +194,9 @@ export class JenkinsApi {
 		});
 
 		if (!response.ok) {
-			throw new Error(`Jenkins API error: ${response.status} ${response.statusText}`);
+			throw new Error(
+				`Jenkins API error: ${response.status} ${response.statusText}`
+			);
 		}
 
 		return response.json() as Promise<T>;
@@ -187,10 +206,14 @@ export class JenkinsApi {
 	 * Get all Jenkins items (projects, folders, jobs) as a hierarchical structure
 	 * organized based on their URLs to represent the actual Jenkins hierarchy
 	 */
-	public async getAllItems(options: FetchOptions = {}): Promise<JenkinsItem[]> {
+	public async getAllItems(
+		options: FetchOptions = {}
+	): Promise<JenkinsItem[]> {
 		const depth = options.depth ?? 2;
 		// Request a deep structure to have enough information for building the hierarchy
-		const tree = options.tree ?? "jobs[name,url,fullName,displayName,fullDisplayName,description,_class,buildable,inQueue,healthReport,lastBuild[*],jobs[*,jobs[*]]]";
+		const tree =
+			options.tree ??
+			"jobs[name,url,fullName,displayName,fullDisplayName,description,_class,buildable,inQueue,healthReport,lastBuild[*],jobs[*,jobs[*]]]";
 
 		const response = await this.request<JenkinsRootResponse>("/api/json", {
 			depth: depth.toString(),
@@ -198,8 +221,11 @@ export class JenkinsApi {
 		});
 
 		// Map the raw API response to typed Jenkins items and organize in a hierarchical structure
-		const items = this.mapItems(response.jobs, options)
-			.filter(item => (options.typeFilter?.length ?? 0) == 0 || options.typeFilter?.includes(item.type));
+		const items = this.mapItems(response.jobs, options).filter(
+			(item) =>
+				(options.typeFilter?.length ?? 0) == 0 ||
+				options.typeFilter?.includes(item.type)
+		);
 
 		return this.organizeItemsByUrl(items);
 	}
@@ -208,15 +234,12 @@ export class JenkinsApi {
 	 * Organize items in a hierarchical structure based on their URLs
 	 */
 	private organizeItemsByUrl(items: JenkinsItem[]): JenkinsItem[] {
-		// Extract the base URL to normalize item URLs
-		const baseUrl = new URL(this.credentials.baseUrl).origin;
-
 		// Create a map of item paths to their objects
 		const itemMap = new Map<string, JenkinsItem>();
 		const rootItems: JenkinsItem[] = [];
 
 		// First pass: add all items to the map
-		items.forEach(item => {
+		items.forEach((item) => {
 			// Extract the path from the URL
 			const url = new URL(item.url);
 			const path = url.pathname
@@ -251,7 +274,10 @@ export class JenkinsApi {
 					(parent as JenkinsFolder).jobs.push(item);
 				} else if (parent.type === "multibranch" && this.isJob(item)) {
 					(parent as JenkinsMultiBranchPipeline).jobs.push(item);
-				} else if (parent.type === "organization-folder" && this.isMultiBranchPipeline(item)) {
+				} else if (
+					parent.type === "organization-folder" &&
+					this.isMultiBranchPipeline(item)
+				) {
 					(parent as JenkinsOrganizationFolder).jobs.push(item);
 				}
 			} else {
@@ -267,42 +293,54 @@ export class JenkinsApi {
 	 * Check if an item can contain other items (folder-like)
 	 */
 	private isContainerItem(item: JenkinsItem): boolean {
-		return item.type === "folder" ||
-			   item.type === "organization-folder" ||
-			   item.type === "multibranch";
+		return (
+			item.type === "folder" ||
+			item.type === "organization-folder" ||
+			item.type === "multibranch"
+		);
 	}
 
 	/**
 	 * Type guard for JenkinsJob
 	 */
 	private isJob(item: JenkinsItem): item is JenkinsJob {
-		return item.type === "workflow-job" ||
-			   item.type === "freestyle-project" ||
-			   item.type === "pipeline";
+		return (
+			item.type === "workflow-job" ||
+			item.type === "freestyle-project" ||
+			item.type === "pipeline"
+		);
 	}
 
 	/**
 	 * Type guard for JenkinsMultiBranchPipeline
 	 */
-	private isMultiBranchPipeline(item: JenkinsItem): item is JenkinsMultiBranchPipeline {
+	private isMultiBranchPipeline(
+		item: JenkinsItem
+	): item is JenkinsMultiBranchPipeline {
 		return item.type === "multibranch";
 	}
 
 	/**
 	 * Get a specific Jenkins item by its path
 	 */
-	public async getItemByPath(path: string, options: FetchOptions = {}): Promise<JenkinsItem | null> {
+	public async getItemByPath(
+		path: string,
+		options: FetchOptions = {}
+	): Promise<JenkinsItem | null> {
 		try {
 			const depth = options.depth ?? 1;
 			const itemPath = path.replace(/^\/+|\/+$/g, ""); // Remove leading/trailing slashes
 
-			const response = await this.request<JenkinsApiResponse>(`/job/${itemPath}/api/json`, {
-				depth: depth.toString(),
-			});
+			const response = await this.request<JenkinsApiResponse>(
+				`/job/${itemPath}/api/json`,
+				{
+					depth: depth.toString(),
+				}
+			);
 
 			return this.mapItem(response, options);
 		} catch (error) {
-			const typedError = error as {message?: string};
+			const typedError = error as { message?: string };
 			if (typedError.message?.includes("404")) {
 				return null;
 			}
@@ -313,7 +351,10 @@ export class JenkinsApi {
 	/**
 	 * Get all builds for a specific job
 	 */
-	public async getBuilds(jobPath: string, limit: number = 10): Promise<JenkinsBuild[]> {
+	public async getBuilds(
+		jobPath: string,
+		limit: number = 10
+	): Promise<JenkinsBuild[]> {
 		const itemPath = jobPath.replace(/^\/+|\/+$/g, "");
 
 		interface BuildsResponse {
@@ -329,11 +370,14 @@ export class JenkinsApi {
 			}>;
 		}
 
-		const response = await this.request<BuildsResponse>(`/job/${itemPath}/api/json`, {
-			tree: `builds[id,number,url,result,building,timestamp,duration,estimatedDuration]{0,${limit}}`,
-		});
+		const response = await this.request<BuildsResponse>(
+			`/job/${itemPath}/api/json`,
+			{
+				tree: `builds[id,number,url,result,building,timestamp,duration,estimatedDuration]{0,${limit}}`,
+			}
+		);
 
-		return response.builds.map(build => ({
+		return response.builds.map((build) => ({
 			id: build.id,
 			number: build.number,
 			url: build.url,
@@ -351,12 +395,20 @@ export class JenkinsApi {
 	private getItemType(className: string): JenkinsItemType {
 		if (className.includes("hudson.model.FreeStyleProject")) {
 			return "freestyle-project";
-		} else if (className.includes("org.jenkinsci.plugins.workflow.job.WorkflowJob")) {
+		} else if (
+			className.includes("org.jenkinsci.plugins.workflow.job.WorkflowJob")
+		) {
 			return "workflow-job";
-		} else if (className.includes("com.cloudbees.hudson.plugins.folder.Folder") ||
-				   className.includes("jenkins.branch.OrganizationFolder")) {
+		} else if (
+			className.includes("com.cloudbees.hudson.plugins.folder.Folder") ||
+			className.includes("jenkins.branch.OrganizationFolder")
+		) {
 			return "folder";
-		} else if (className.includes("org.jenkinsci.plugins.workflow.multibranch.WorkflowMultiBranchProject")) {
+		} else if (
+			className.includes(
+				"org.jenkinsci.plugins.workflow.multibranch.WorkflowMultiBranchProject"
+			)
+		) {
 			return "multibranch";
 		} else if (className.includes("jenkins.branch.OrganizationFolder")) {
 			return "organization-folder";
@@ -371,19 +423,25 @@ export class JenkinsApi {
 	/**
 	 * Map API response to typed Jenkins items
 	 */
-	private mapItems(items: JenkinsApiResponse[], options: FetchOptions): JenkinsItem[] {
+	private mapItems(
+		items: JenkinsApiResponse[],
+		options: FetchOptions
+	): JenkinsItem[] {
 		if (!items) return [];
 
 		return items
 			.slice(0, options.maxItems)
-			.map(item => this.mapItem(item, options))
+			.map((item) => this.mapItem(item, options))
 			.filter((item): item is JenkinsItem => item !== null);
 	}
 
 	/**
 	 * Map a single API item to its typed representation
 	 */
-	private mapItem(item: JenkinsApiResponse, options: FetchOptions): JenkinsItem | null {
+	private mapItem(
+		item: JenkinsApiResponse,
+		options: FetchOptions
+	): JenkinsItem | null {
 		if (!item) return null;
 
 		const type = this.getItemType(item._class);
@@ -418,10 +476,11 @@ export class JenkinsApi {
 				return {
 					...base,
 					type,
-					axes: item.axes?.map((axis) => ({
-						name: axis.name,
-						values: axis.values || [],
-					})) || [],
+					axes:
+						item.axes?.map((axis) => ({
+							name: axis.name,
+							values: axis.values || [],
+						})) || [],
 				} as JenkinsMatrixProject;
 
 			default:
@@ -432,6 +491,7 @@ export class JenkinsApi {
 					buildable: item.buildable || false,
 					inQueue: item.inQueue || false,
 					healthReport: item.healthReport || [],
+					builds: []
 				};
 
 				// Add last build if requested and available
@@ -455,7 +515,9 @@ export class JenkinsApi {
 	/**
 	 * Get all nested projects, folders and configurations as a flat list
 	 */
-	public async getAllItemsFlat(options: FetchOptions = {}): Promise<JenkinsItem[]> {
+	public async getAllItemsFlat(
+		options: FetchOptions = {}
+	): Promise<JenkinsItem[]> {
 		const hierarchicalItems = await this.getAllItems(options);
 		return this.flattenItems(hierarchicalItems);
 	}
@@ -479,7 +541,10 @@ export class JenkinsApi {
 	/**
 	 * Create folder in Jenkins
 	 */
-	public async createFolder(folderName: string, parentPath: string = ""): Promise<JenkinsFolder> {
+	public async createFolder(
+		folderName: string,
+		parentPath: string = ""
+	): Promise<JenkinsFolder> {
 		const path = parentPath ? `${parentPath}/createItem` : "createItem";
 
 		const formData = new FormData();
@@ -496,7 +561,9 @@ export class JenkinsApi {
 		});
 
 		if (!response.ok) {
-			throw new Error(`Failed to create folder: ${response.status} ${response.statusText}`);
+			throw new Error(
+				`Failed to create folder: ${response.status} ${response.statusText}`
+			);
 		}
 
 		// Return the newly created folder
@@ -505,7 +572,9 @@ export class JenkinsApi {
 		);
 
 		if (!folder || folder.type !== "folder") {
-			throw new Error("Created folder could not be retrieved or is not a folder");
+			throw new Error(
+				"Created folder could not be retrieved or is not a folder"
+			);
 		}
 
 		return folder as JenkinsFolder;
@@ -519,11 +588,29 @@ export class JenkinsApi {
 		return this.transformToTree(items);
 	}
 
+	public async getJenkinsWorkflowJob(fullName: string): Promise<JenkinsJob> {
+		try {
+			const path =
+				"/job/" +
+				fullName.split("/").map(encodeURIComponent).join("/job/");
+
+			const res = await this.request<JenkinsJob>(`${path}/api/json`, {
+				depth: "2",
+			});
+
+			return res;
+		} catch (error) {
+			const msg = (error as Error)?.message;
+
+			throw new Error(`Failed to load job ${fullName}: ${msg}`);
+		}
+	}
+
 	/**
 	 * Transform the hierarchical structure to a more visualization-friendly format
 	 */
 	private transformToTree(items: JenkinsItem[]): TreeNode[] {
-		return items.map(item => {
+		return items.map((item) => {
 			const node: TreeNode = {
 				id: item.name,
 				name: item.displayName,

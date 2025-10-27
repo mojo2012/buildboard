@@ -18,7 +18,7 @@ indent_style = tab
 tab_width = 4
 
 # HTML and CSS files: Use spaces for indentation, indent size = 2 spaces
-[*.{html,css}]
+[*.{vue,html,css}]
 indent_style = space
 indent_size = 2
 

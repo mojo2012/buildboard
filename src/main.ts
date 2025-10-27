@@ -1,6 +1,8 @@
+import App from "#app/App.vue";
+import "#app/routes.ts";
+import { router } from "#app/routes.ts";
+import "#app/style.css";
 import { createApp } from "vue";
-import App from "./App.vue";
-import "./style.css";
 
 const env = import.meta.env;
 
@@ -9,4 +11,6 @@ for (const key of Object.keys(env)) {
 	console.log(`${key}`);
 }
 
-createApp(App).mount("#app");
+createApp(App)
+	.use(router)
+	.mount("#app");

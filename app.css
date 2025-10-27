@@ -9,4 +9,8 @@
   --color-grey: #bbb;
   --color-grey-dark: #999;
   --color-grey-light: #eee;
+
+  --header-height: 2.5rem;
+
+  --navigation-width: 300px;
 }

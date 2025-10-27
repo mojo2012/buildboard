@@ -1,58 +1,99 @@
 <script setup lang="ts">
-import { ref } from 'vue';
+import type { JenkinsItem } from '#app/api/JenkinsApi.ts';
+import { onMounted, watch } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
 
-// Define the structure for a tree item, allowing for recursive nesting
-interface TreeItem {
-  [key: string]: any; // Allow any properties
-  // We expect children to be an array of the same type, but TS needs help here
-  // This will be dynamically accessed via childrenProperty prop
+type NavigationItem = JenkinsItem & {
+  isExpanded?: boolean;
+  isSelected?: boolean;
 }
 
+const router = useRouter()
+const route = useRoute()
+
+// Define the structure for a tree item, allowing for recursive nesting
+// interface TreeItem {
+//   [key: string]: any; // Allow any properties
+//   // We expect children to be an array of the same type, but TS needs help here
+//   // This will be dynamically accessed via childrenProperty prop
+// }
+
 const props = defineProps<{
-  items: TreeItem[]; // Array of root-level objects
+  items: NavigationItem[]; // Array of root-level objects
   displayProperty: string; // Property name to display for the node text
   childrenProperty: string; // Property name that holds the array of child nodes
 }>()
 
 // Use a Set to keep track of which items are expanded.
 // Storing the actual item object reference works well here.
-const expandedItems = ref<Set<TreeItem>>(new Set())
-
-const showItem = (item: TreeItem) => {
-  //
+const showItem = (item: NavigationItem) => {
+  if (item?.type == "workflow-job") {
+    router.push({ name: 'branch', params: { branch: item.fullName } })
+  }
 };
 
-const expandItem = (item: TreeItem) => {
-  if (expandedItems.value.has(item)) {
-    expandedItems.value.delete(item);
-  } else {
-    expandedItems.value.add(item);
-  }
-  // Necessary for reactivity with Set
-  expandedItems.value = new Set(expandedItems.value);
+const expandItem = (item: NavigationItem) => {
+  item.isExpanded = !isExpanded(item);
 };
 
 // Function to toggle the expanded state of an item
-function onToggleExpandButtonClick(item: TreeItem) {
+function onToggleExpandButtonClick(item: NavigationItem) {
   expandItem(item);
 }
 
-function onTreeLabelClick(item: TreeItem) {
+function onTreeLabelClick(item: NavigationItem) {
   showItem(item);
   expandItem(item);
 }
 
 // Function to check if an item is currently expanded
-function isExpanded(item: TreeItem): boolean {
-  return expandedItems.value.has(item);
+const isExpanded = (item: NavigationItem): boolean => {
+  return item.isExpanded ?? false;
+}
+
+const isSelected = (item: NavigationItem): boolean => {
+  return item.fullName == route.params.branch;
 }
 
 // Helper computed property to check if an item has children
 // Using computed avoids recalculating this in the template repeatedly
-function hasChildren(item: TreeItem): boolean {
+function hasChildren(item: NavigationItem): boolean {
   const children = item[props.childrenProperty];
   return Array.isArray(children) && children.length > 0;
 }
+
+// Try expanding when both route param and items are available
+function expandItemsToMatchRoute() {
+  const branch = route.params.branch as string;
+  const items = props.items;
+
+  if (branch && items.length > 0) {
+    const parts = branch.split('/');
+    let currentLevel = items;
+
+    for (const part of parts) {
+      const found = currentLevel.find(i => i.name === part);
+      if (found) {
+        expandItem(found);
+        currentLevel = found[props.childrenProperty] || [];
+      } else {
+        break
+      }
+    }
+  }
+}
+
+onMounted(() => {
+  // attempt once on mount
+  expandItemsToMatchRoute();
+});
+
+// Watch items prop. When the tree data has been loaded, attempt expand.
+watch(() => props.items.length, (newLength) => {
+  if (newLength > 0) {
+    expandItemsToMatchRoute();
+  }
+});
 
 </script>
 
@@ -61,7 +102,7 @@ function hasChildren(item: TreeItem): boolean {
     <li v-for="(item, index) in items" :key="index" class="tree-view-item">
       <div class="item-content">
 
-        <button v-if="hasChildren(item)" @click.prevent="onToggleExpandButtonClick(item)" class="toggle-button" :aria-expanded="isExpanded(item)">
+        <button v-if="hasChildren(item)" @click="onToggleExpandButtonClick(item)" class="toggle-button" :aria-expanded="isExpanded(item)">
           <img src="/icons/arrow-down.svg" class="arrow" :class="{'arrow-down': isExpanded(item), 'arrow-right': !isExpanded(item) }">
         </button>
 
@@ -72,10 +113,11 @@ function hasChildren(item: TreeItem): boolean {
           <img :src="'/icons/' + item.type + '.svg'" width="16" height="16" />
         </template>
         <template v-else>
-          <img :src="'icons/' + item.type + '.svg'" width="16" height="16" />
+          <img :src="'/icons/' + item.type + '.svg'" width="16" height="16" />
         </template>
 
-        <span class="item-text" @click.prevent="onTreeLabelClick(item)" :title="item[displayProperty]">{{ item[displayProperty] }}</span>
+        <span class="item-text" :class="{'item-selected': isSelected(item)}" @click="onTreeLabelClick(item)" :title="item[displayProperty]">{{ item[displayProperty] }}</span>
+        <!-- <RouterLink class="item-text" to="/">Go to Home</RouterLink> -->
       </div>
 
       <!-- Recursive rendering: If item is expanded and has children, render another Navigation component -->
@@ -148,6 +190,10 @@ img {
   text-overflow: ellipsis;
   overflow: hidden;
   white-space: nowrap;
+
+  &.item-selected {
+    font-weight: bold;
+  }
 }
 
 .nested-list {
