@@ -7,6 +7,7 @@
         <div class="build-duration">Duration</div>
         <div class="build-user">User</div>
         <div class="build-start">Started</div>
+        <div class="build-actions">Actions</div>
       </li>
       <li v-for="build in builds" :key="build.id" class="build-row">
         <div class="build-number">
@@ -29,6 +30,9 @@
         <div class="build-start">
           <span :title=" formatDateTime(build.timestamp)">{{ formatRelativeTime(build.timestamp) }}</span>
         </div>
+        <div class="build-actions">
+          <a v-if="build.building" @click.prevent="onCancelClicked(build)">Cancel build</a>
+        </div>
       </li>
     </ul>
   </div>
@@ -42,6 +46,11 @@ interface Props {
   branch: JenkinsJob
 }
 const props = defineProps<Props>()
+
+const emits = defineEmits<{
+  // onCancelBuild: JenkinsJob;
+  (e: 'onCancelBuild', build: JenkinsBuild): void
+}>();
 
 const builds: Ref<JenkinsBuild[]> = ref([]);
 
@@ -130,6 +139,10 @@ function formatDateTime(timestamp: number): string {
 
   return `${yyyy}-${mm}-${dd} ${hh}:${min}`
 }
+
+const onCancelClicked = (build: JenkinsBuild) => {
+  emits("onCancelBuild", build);
+}
 </script>
 
 <style scoped>
@@ -149,30 +162,22 @@ function formatDateTime(timestamp: number): string {
 
 
 .build-header {
-  display: grid;
-  grid-template-columns: 4em 9em 7em 10em 1fr;
-  align-items: center;
   font-weight: 600;
-  border-bottom: 1px solid #ccc;
-  padding: 0.5rem 0;
   color: #333;
-  /* background-color: #f9f9f9; */
-  column-gap: 1rem;
 }
 
 .build-row {
-  display: grid;
-  grid-template-columns: 4em 9em 7em 10em 1fr;
-  align-items: center;
-  padding: 0.5rem 0;
-  border-bottom: 1px solid #eee;
   font-size: 1rem;
-  column-gap: 1rem;
 }
 
 .build-row,
 .build-header {
-  /* display: contents; */
+  display: grid;
+  padding: 0.5rem 0;
+  border-bottom: 1px solid #ccc;
+  grid-template-columns: 4em 9em 7em 10em 0.5fr 1.5fr;
+  align-items: center;
+  column-gap: 1rem;
 }
 
 .build-number {
@@ -269,6 +274,10 @@ function formatDateTime(timestamp: number): string {
   text-align: right;
   color: #555;
   font-size: 0.96em;
+}
+
+.build-actions {
+  text-align: left;
 }
 
 @keyframes progress-loop {

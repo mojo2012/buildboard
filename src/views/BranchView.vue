@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { type JenkinsJob } from '#app/api/JenkinsApi.ts';
+import { type JenkinsBuild, type JenkinsJob } from '#app/api/JenkinsApi.ts';
 import BranchDetails from '#app/components/BranchDetails.vue';
 import BreadCrumbs from '#app/components/BreadCrumbs.vue';
 import Spinner from '#app/components/Spinner.vue';
@@ -29,6 +29,12 @@ const loadBranchDetails = async() => {
       .map(name => decodeURIComponent(name));
 }
 
+const onCancelBuild = async(build: JenkinsBuild) => {
+  const updatedJob = await jenkins.cancelBuild(build);
+
+  Object.assign(build, updatedJob);
+}
+
 watch(() => route.params.branch, () => {
   loadBranchDetails();
 })
@@ -42,7 +48,7 @@ watch(() => route.params.branch, () => {
     <template v-else>
       <template v-if="branch">
         <BreadCrumbs :items="breadCrumbs"></BreadCrumbs>
-        <BranchDetails :branch="branch" />
+        <BranchDetails :branch="branch" @on-cancel-build="onCancelBuild" />
       </template>
       <!-- <template v-if="!isLoading && !branch">
         <h1 class="center-content">Something went wrong ...</h1>

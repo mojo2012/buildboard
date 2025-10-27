@@ -6,6 +6,7 @@
  * folders, and build configurations.
  */
 
+import { HttpError } from "#app/api/HttpError.ts";
 import { Buffer } from "buffer";
 
 /**
@@ -58,7 +59,7 @@ export interface JenkinsJob extends JenkinsItemBase {
 	inQueue: boolean;
 	lastBuild?: JenkinsBuild;
 	healthReport: JenkinsHealthReport[];
-	builds: JenkinsBuild[]
+	builds: JenkinsBuild[];
 }
 
 export interface JenkinsMultiBranchPipeline extends JenkinsItemBase {
@@ -174,13 +175,44 @@ export class JenkinsApi {
 		};
 	}
 
+	private getRelativePath(url?: string): string {
+		try {
+			// Prüft, ob absolute URL
+			const parsed = new URL(url ?? "/");
+			return parsed.pathname + parsed.search + parsed.hash;
+		} catch {
+			// Wenn kein Protokoll vorhanden ist → relative URL
+			return url ?? "/";
+		}
+	}
+
 	/**
-	 * Helper method to make API requests
+	 * Helper methods to make API requests
 	 */
-	private async request<T>(
+	private async doGetRequest<T>(
 		path: string,
 		params: Record<string, string> = {}
 	): Promise<T> {
+		return this.doRequest("GET", path, params);
+	}
+
+	private async doPostRequest<T>(
+		path: string,
+		params: Record<string, string> = {},
+		data?: Record<string, string>
+	): Promise<T> {
+		return this.doRequest("POST", path, params, data, true);
+	}
+
+	private async doRequest<T>(
+		method: "GET" | "POST",
+		path: string,
+		params: Record<string, string> = {},
+		body?: Record<string, string>,
+		addCrumbHeaders = false
+	): Promise<T> {
+		path = this.getRelativePath(path);
+
 		const url = new URL("." + path, this.credentials.baseUrl);
 
 		// Add query parameters
@@ -188,18 +220,75 @@ export class JenkinsApi {
 			url.searchParams.append(key, value);
 		});
 
+		const headers = addCrumbHeaders
+			? await this.getCrumbHeaders()
+			: this.headers;
+		const data = body != undefined ? JSON.stringify(body) : null;
+
 		const response = await fetch(url.toString(), {
-			method: "GET",
-			headers: this.headers,
+			method: method,
+			headers: headers,
+			body: data,
+			redirect: "follow",
 		});
 
-		if (!response.ok) {
+		const responseBody = await response.text();
+
+		if (response.ok) {
+			return JSON.parse(responseBody) as Promise<T>;
+		} else {
+			throw new HttpError(response.status);
+		}
+	}
+
+	private async getCrumbHeaders(): Promise<HeadersInit> {
+		try {
+			const crumb = await this.doRequest<{
+				crumbRequestField: string;
+				crumb: string;
+			}>("GET", "/crumbIssuer/api/json", undefined, undefined, false);
+
+			const headersWithCrumb: HeadersInit = {
+				...this.headers,
+				[crumb.crumbRequestField]: crumb.crumb,
+			};
+
+			return headersWithCrumb;
+		} catch (crumbErr) {
 			throw new Error(
-				`Jenkins API error: ${response.status} ${response.statusText}`
+				`Failed to obtain Jenkins crumb for cancelling build: ${
+					(crumbErr as Error).message
+				}`
 			);
 		}
+	}
 
-		return response.json() as Promise<T>;
+	public async cancelBuild(build: JenkinsBuild): Promise<JenkinsBuild> {
+		try {
+			// Jenkins exposes a simple stop endpoint on the build URL
+			const stopUrl = new URL("stop", build.url).toString();
+
+			const response = await this.doPostRequest<{}>(stopUrl);
+
+			console.debug("Cancel response: ", response);
+		} catch (error) {
+			// if (error instanceof HttpError && error.status == 404) {
+				// ignore as this seems to be an bug in the jenkins API
+				// return true;
+			// }
+
+			// const msg = (error as Error)?.message ?? String(error);
+			// throw new Error(`Failed to cancel build ${build.url}: ${msg}`);
+		}
+
+		try {
+			const getUrl = new URL("api/json?pretty=true", build.url).toString();
+			const updatedJob = await this.doGetRequest<JenkinsBuild>(getUrl);
+
+			return updatedJob;
+		} catch(error) {
+			throw error;
+		}
 	}
 
 	/**
@@ -215,10 +304,13 @@ export class JenkinsApi {
 			options.tree ??
 			"jobs[name,url,fullName,displayName,fullDisplayName,description,_class,buildable,inQueue,healthReport,lastBuild[*],jobs[*,jobs[*]]]";
 
-		const response = await this.request<JenkinsRootResponse>("/api/json", {
-			depth: depth.toString(),
-			tree,
-		});
+		const response = await this.doGetRequest<JenkinsRootResponse>(
+			"/api/json",
+			{
+				depth: depth.toString(),
+				tree,
+			}
+		);
 
 		// Map the raw API response to typed Jenkins items and organize in a hierarchical structure
 		const items = this.mapItems(response.jobs, options).filter(
@@ -331,7 +423,7 @@ export class JenkinsApi {
 			const depth = options.depth ?? 1;
 			const itemPath = path.replace(/^\/+|\/+$/g, ""); // Remove leading/trailing slashes
 
-			const response = await this.request<JenkinsApiResponse>(
+			const response = await this.doGetRequest<JenkinsApiResponse>(
 				`/job/${itemPath}/api/json`,
 				{
 					depth: depth.toString(),
@@ -370,7 +462,7 @@ export class JenkinsApi {
 			}>;
 		}
 
-		const response = await this.request<BuildsResponse>(
+		const response = await this.doGetRequest<BuildsResponse>(
 			`/job/${itemPath}/api/json`,
 			{
 				tree: `builds[id,number,url,result,building,timestamp,duration,estimatedDuration]{0,${limit}}`,
@@ -491,7 +583,7 @@ export class JenkinsApi {
 					buildable: item.buildable || false,
 					inQueue: item.inQueue || false,
 					healthReport: item.healthReport || [],
-					builds: []
+					builds: [],
 				};
 
 				// Add last build if requested and available
@@ -594,9 +686,12 @@ export class JenkinsApi {
 				"/job/" +
 				fullName.split("/").map(encodeURIComponent).join("/job/");
 
-			const res = await this.request<JenkinsJob>(`${path}/api/json`, {
-				depth: "2",
-			});
+			const res = await this.doGetRequest<JenkinsJob>(
+				`${path}/api/json`,
+				{
+					depth: "2",
+				}
+			);
 
 			return res;
 		} catch (error) {
