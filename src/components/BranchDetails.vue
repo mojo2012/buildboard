@@ -2,6 +2,7 @@
   <div class="branch-details">
     <ul class="build-list">
       <li class="build-header">
+        <div class="build-expand"></div>
         <div class="build-number">#</div>
         <div class="build-result">Status</div>
         <div class="build-duration">Duration</div>
@@ -9,31 +10,57 @@
         <div class="build-start">Started</div>
         <div class="build-actions">Actions</div>
       </li>
-      <li v-for="build in builds" :key="build.id" class="build-row">
-        <div class="build-number">
-          <a :href="build.url" target="_blank" rel="noopener">#{{ build.number }}</a>
-        </div>
-        <div class="build-result">
-          <span :class="['result-badge', resultClass(build.result, build.building)]">
-            {{ resultLabel(build.result, build.building) }}
-          </span>
-        </div>
-        <div class="build-duration">
-          <span v-if="!build.building">{{ formatDuration(build.duration) }}</span>
-          <span v-else class="duration-with-bar">
-            <span class="build-duration-estimate">~ {{ formatDuration(build.duration > 0 ? build.duration : (build.estimatedDuration || 0)) }}</span>
-          </span>
-        </div>
-        <div class="build-user">
-          <span>{{ build.actions?.find(a => a.causes)?.causes?.[0]?.userName || '—' }}</span>
-        </div>
-        <div class="build-start">
-          <span :title=" formatDateTime(build.timestamp)">{{ formatRelativeTime(build.timestamp) }}</span>
-        </div>
-        <div class="build-actions">
-          <a v-if="build.building" @click.prevent="onCancelClicked(build)">Cancel build</a>
-        </div>
-      </li>
+      <template v-for="build in builds" :key="build.id || -1">
+        <li v-if="build.id != null" class="build-row">
+          <div class="build-expand">
+            <button class="expand-btn" @click.prevent="toggleExpanded(build)">
+              <svg v-if="isExpanded(build)" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="18 15 12 9 6 15"></polyline>
+              </svg>
+              <svg v-else xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="9 18 15 12 9 6"></polyline>
+              </svg>
+            </button>
+          </div>
+          <div class="build-number">
+            <a :href="build.url" target="_blank" rel="noopener">#{{ build.number }}</a>
+          </div>
+          <div class="build-result">
+            <span :class="['result-badge', resultClass(build.result, build.building)]">
+              {{ resultLabel(build.result, build.building) }}
+            </span>
+          </div>
+          <div class="build-duration">
+            <span v-if="!build.building">{{ formatDuration(build.duration) }}</span>
+            <span v-else class="duration-with-bar">
+              <span class="build-duration-estimate">~ {{ formatDuration(build.duration > 0 ? build.duration : (build.estimatedDuration || 0)) }}</span>
+            </span>
+          </div>
+          <div class="build-user">
+            <span>{{ build.actions?.find(a => a.causes)?.causes?.[0]?.userName || '—' }}</span>
+          </div>
+          <div class="build-start">
+            <span :title=" formatDateTime(build.timestamp)">{{ formatRelativeTime(build.timestamp) }}</span>
+          </div>
+          <div class="build-actions">
+            <div class="action-buttons">
+              <button v-if="build.building" class="action-btn cancel-btn" @click.prevent="onCancelClicked(build)" title="Cancel build">
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="16" height="16">
+                  <path d="M4 4 L12 12 M12 4 L4 12" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+                </svg>
+              </button>
+              <button v-if="!build.building" class="action-btn cancel-btn" @click.prevent="onDeleteClicked(build)" title="Delete build">
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="16" height="16">
+                  <path d="M2 4h12M6 4V2h4v2m-5 0v10a1 1 0 001 1h4a1 1 0 001-1V4H5z" stroke="currentColor" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+              </button>
+            </div>
+          </div>
+        </li>
+        <li v-if="isExpanded(build)" class="build-log-row">
+          <pre class="build-log-placeholder">Loading console log...</pre>
+        </li>
+      </template>
     </ul>
   </div>
 </template>
@@ -45,16 +72,26 @@ import { ref, type Ref } from 'vue';
 interface Props {
   branch: JenkinsJob
 }
+
 const props = defineProps<Props>()
 
 const emits = defineEmits<{
   // onCancelBuild: JenkinsJob;
-  (e: 'onCancelBuild', build: JenkinsBuild): void
+  (e: 'onCancelBuild', build: JenkinsBuild): void,
+  (e: 'onDeleteClicked', build: JenkinsBuild): void,
 }>();
 
-const builds: Ref<JenkinsBuild[]> = ref([]);
+const builds: Ref<Array<JenkinsBuild>> = ref([]);
 
 builds.value = props.branch.builds;
+
+const toggleExpanded = (build: JenkinsBuild) => {
+  build.expanded = !build.expanded;
+}
+
+const isExpanded = (build: JenkinsBuild): boolean => {
+  return build.expanded ?? false;
+}
 
 /**
  * Format duration in ms to h:mm:ss h, mm:ss min or 0:ss min
@@ -143,6 +180,10 @@ function formatDateTime(timestamp: number): string {
 const onCancelClicked = (build: JenkinsBuild) => {
   emits("onCancelBuild", build);
 }
+
+const onDeleteClicked = (build: JenkinsBuild) => {
+  emits("onDeleteClicked", build);
+}
 </script>
 
 <style scoped>
@@ -164,6 +205,10 @@ const onCancelClicked = (build: JenkinsBuild) => {
 .build-header {
   font-weight: 600;
   color: #333;
+  display: grid;
+  grid-template-columns: 2.5em 4em 9em 7em 10em 0.5fr 1.5fr;
+  align-items: center;
+  column-gap: 1rem;
 }
 
 .build-row {
@@ -175,9 +220,31 @@ const onCancelClicked = (build: JenkinsBuild) => {
   display: grid;
   padding: 0.5rem 0;
   border-bottom: 1px solid #ccc;
-  grid-template-columns: 4em 9em 7em 10em 0.5fr 1.5fr;
+  grid-template-columns: 2.5em 4em 9em 7em 10em 0.5fr 1.5fr;
   align-items: center;
   column-gap: 1rem;
+}
+
+.build-expand {
+  text-align: center;
+}
+
+.expand-btn {
+  background: none;
+  border: none;
+  cursor: pointer;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #666;
+  transition: color 0.2s;
+  width: 1.5em;
+  height: 1.5em;
+}
+
+.expand-btn:hover {
+  color: #1976d2;
 }
 
 .build-number {
@@ -288,5 +355,46 @@ const onCancelClicked = (build: JenkinsBuild) => {
   100% {
     background-position: 80px 0;
   }
+}
+
+.action-buttons {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.action-btn {
+  background: none;
+  border: none;
+  cursor: pointer;
+  padding: 0.25rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #666;
+  transition: color 0.2s;
+}
+
+.action-btn:hover {
+  color: #c62828;
+}
+
+.cancel-btn svg {
+  pointer-events: none;
+}
+
+.build-log-row {
+  background-color: #f9f9f9;
+  padding-left: 3.5rem;
+  border-bottom: 1px solid #ddd;
+}
+
+.build-log-placeholder {
+  margin: 0;
+  font-family: monospace, monospace;
+  font-size: 0.9rem;
+  color: #666;
+  white-space: pre-wrap;
+  padding: 0.5rem 0;
 }
 </style>

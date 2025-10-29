@@ -35,6 +35,12 @@ const onCancelBuild = async(build: JenkinsBuild) => {
   Object.assign(build, updatedJob);
 }
 
+const onDeleteBuild = async(build: JenkinsBuild) => {
+  const updatedJob = await jenkins.deleteBuild(build);
+
+  build.id = null;
+}
+
 watch(() => route.params.branch, () => {
   loadBranchDetails();
 })
@@ -48,7 +54,7 @@ watch(() => route.params.branch, () => {
     <template v-else>
       <template v-if="branch">
         <BreadCrumbs :items="breadCrumbs"></BreadCrumbs>
-        <BranchDetails :branch="branch" @on-cancel-build="onCancelBuild" />
+        <BranchDetails :branch="branch" @on-cancel-build="onCancelBuild" @on-delete-clicked="onDeleteBuild" />
       </template>
       <!-- <template v-if="!isLoading && !branch">
         <h1 class="center-content">Something went wrong ...</h1>

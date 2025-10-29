@@ -88,7 +88,7 @@ export type JenkinsItem =
 	| JenkinsMatrixProject;
 
 export interface JenkinsBuild {
-	id: string;
+	id: string | null;
 	number: number;
 	url: string;
 	result?:
@@ -110,6 +110,7 @@ export interface JenkinsBuild {
 		userId?: string;
 		userName?: string;
 	}>;
+	expanded?: boolean
 }
 
 export interface JenkinsHealthReport {
@@ -272,6 +273,36 @@ export class JenkinsApi {
 
 			console.debug("Cancel response: ", response);
 		} catch (error) {
+			console.debug("Cancel error", error);
+			// if (error instanceof HttpError && error.status == 404) {
+				// ignore as this seems to be an bug in the jenkins API
+				// return true;
+			// }
+
+			// const msg = (error as Error)?.message ?? String(error);
+			// throw new Error(`Failed to cancel build ${build.url}: ${msg}`);
+		}
+
+		try {
+			const getUrl = new URL("api/json?pretty=true", build.url).toString();
+			const updatedJob = await this.doGetRequest<JenkinsBuild>(getUrl);
+
+			return updatedJob;
+		} catch(error) {
+			throw error;
+		}
+	}
+
+	public async deleteBuild(build: JenkinsBuild): Promise<JenkinsBuild> {
+		try {
+			// Jenkins exposes a simple stop endpoint on the build URL
+			const stopUrl = new URL("doDelete", build.url).toString();
+
+			const response = await this.doPostRequest<{}>(stopUrl);
+
+			console.debug("Cancel response: ", response);
+		} catch (error) {
+			console.debug("Delete error", error);
 			// if (error instanceof HttpError && error.status == 404) {
 				// ignore as this seems to be an bug in the jenkins API
 				// return true;
