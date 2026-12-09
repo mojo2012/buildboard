@@ -1,11 +1,29 @@
 :root {
+  /* ----- Theme ----- */
+  --primary-color: #ffcd1c;
+  --primary-color-light: #fdf0ba;
+  /* Border of elements filled with the primary color */
+  --primary-border-color: #e0b400;
+  --primary-background-color: #fffbee;
+  --primary-background-color-light: #fffdf7;
+  --color-grey-dark: #999;
+  --color-grey-light: #eee;
+  --color-text: #213547;
+  --color-muted: #777;
+  --color-link: #1976d2;
+  --color-error: #c62828;
+  --color-success: #1b5e20;
+
+  --header-height: 2.5rem;
+  /* Height of inputs, dropdowns and buttons next to them */
+  --control-height: 2.125rem;
+
   font-family: system-ui, Avenir, Helvetica, Arial, sans-serif;
   line-height: 1.5;
   font-weight: 400;
-
-  color-scheme: light dark;
-  color: rgba(255, 255, 255, 0.87);
-  background-color: #242424;
+  color-scheme: light;
+  color: var(--color-text);
+  background-color: #fff;
 
   font-synthesis: none;
   text-rendering: optimizeLegibility;
@@ -13,68 +31,223 @@
   -moz-osx-font-smoothing: grayscale;
 }
 
-a {
-  font-weight: 500;
-  color: #646cff;
-  text-decoration: inherit;
-}
-a:hover {
-  color: #535bf2;
-}
-
 body {
   margin: 0;
-  display: flex;
-  place-items: center;
   min-width: 320px;
   min-height: 100vh;
 }
 
-h1 {
-  font-size: 3.2em;
-  line-height: 1.1;
-}
-
-button {
-  border-radius: 8px;
-  border: 1px solid transparent;
-  padding: 0.6em 1.2em;
-  font-size: 1em;
+a {
   font-weight: 500;
-  font-family: inherit;
-  background-color: #1a1a1a;
-  cursor: pointer;
-  transition: border-color 0.25s;
-}
-button:hover {
-  border-color: #646cff;
-}
-button:focus,
-button:focus-visible {
-  outline: 4px auto -webkit-focus-ring-color;
+  color: var(--color-link);
+  text-decoration: none;
 }
 
-.card {
-  padding: 2em;
+a:hover {
+  text-decoration: underline;
+}
+
+/* Buttons start without any look; they get one through classes (.btn) or their component */
+button {
+  font: inherit;
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  background: none;
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: default;
+}
+
+/* Focus ring only for keyboard navigation (not after mouse clicks), in the app's dark accent */
+button:focus {
+  outline: none;
+}
+
+button:focus-visible {
+  outline: 2px solid #222;
+  outline-offset: 1px;
+}
+
+/* Standard button, e.g. "Refresh"; .btn-primary for the main action of a view */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.35rem 0.9rem;
+  border: 1px solid #bbb;
+  border-radius: 4px;
+  background: white;
+  white-space: nowrap;
+}
+
+.btn:hover:not(:disabled) {
+  border-color: var(--color-grey-dark);
+}
+
+.btn:disabled {
+  opacity: 0.5;
+}
+
+.btn-primary {
+  background: var(--primary-color);
+  border-color: var(--primary-border-color);
+  font-weight: 600;
+}
+
+.btn-primary:hover:not(:disabled) {
+  border-color: #b38f00;
+}
+
+/* Boxed feedback, e.g. after saving */
+.message {
+  padding: 0.6rem 1rem;
+  border-radius: 4px;
+  margin: 0.5rem 0;
+}
+
+.message-error {
+  background: #fde5e5;
+  color: var(--color-error);
+  border: 1px solid #f6bcbc;
+}
+
+.message-success {
+  background: #e6f4ea;
+  color: var(--color-success);
+  border: 1px solid #b7dfc8;
+}
+
+.message-warning {
+  background: #fff6e0;
+  color: #6d4c00;
+  border: 1px solid #f3d98b;
+}
+
+/* Inline feedback text */
+.text-error {
+  color: var(--color-error);
+}
+
+.text-success {
+  color: var(--color-success);
+}
+
+.muted {
+  color: var(--color-muted);
+}
+
+/*
+ * Form controls: text inputs, dropdowns and text areas look the same everywhere.
+ * :where() keeps the specificity at zero, so components can still adjust e.g. the width.
+ */
+:where(input:not([type]), input[type="text"], input[type="password"], input[type="number"],
+  input[type="search"], input[type="url"], input[type="email"], select, textarea) {
+  box-sizing: border-box;
+  font: inherit;
+  line-height: 1.4;
+  color: #222;
+  padding: 0 0.6rem;
+  border: 1px solid #bbb;
+  border-radius: 4px;
+  background-color: white;
+  /* Same height for inputs and dropdowns (browsers size native selects differently) */
+  height: var(--control-height);
+}
+
+:where(textarea) {
+  height: auto;
+  min-height: var(--control-height);
+  padding: 0.35rem 0.6rem;
+  resize: vertical;
+}
+
+/* Native dropdown look replaced by the same box as inputs, with an own arrow */
+:where(select) {
+  appearance: none;
+  padding-right: 2rem;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 4.5 6 8l3.5-3.5' fill='none' stroke='%23555' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.6rem center;
+  background-size: 0.75rem;
+  cursor: pointer;
+}
+
+:where(input, select, textarea)::placeholder {
+  color: #999;
+}
+
+:where(input:not([type="checkbox"]):not([type="radio"]), select, textarea):hover:not(:disabled) {
+  border-color: #999;
+}
+
+:where(input:not([type="checkbox"]):not([type="radio"]), select, textarea):focus {
+  outline: 2px solid #222;
+  outline-offset: -1px;
+  border-color: transparent;
+}
+
+:where(input:not([type="checkbox"]):not([type="radio"]), select, textarea)[aria-invalid="true"] {
+  border-color: var(--color-error);
+}
+
+:where(input, select, textarea):disabled {
+  background-color: #f4f4f4;
+  color: #888;
+  cursor: default;
+}
+
+/* Root element of a routed view: fills the full height of <main> */
+/* Icon buttons in the header (sidebar toggle, activity, user) */
+.header-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 4px;
+  color: #333;
+  cursor: pointer;
+}
+
+.header-button:hover,
+.header-button[aria-expanded="true"] {
+  background: rgba(0, 0, 0, 0.08);
+}
+
+/* Dropdown panel below a header button; opens to the left, as the buttons sit at the right edge */
+.header-dropdown {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 10;
+  background: white;
+  border: 1px solid #ccc;
+  border-radius: 6px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.15);
+  text-align: left;
+  font-size: 0.92rem;
+}
+
+.view {
+  flex: 1 0 auto;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Takes the remaining height of a view and centers its content, e.g. a loading spinner */
+.view-loading {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
 #app {
   width: 100%;
   height: 100%;
   margin: 0;
-  /* padding: 2rem; */
   text-align: center;
-}
-
-@media (prefers-color-scheme: light) {
-  :root {
-    color: #213547;
-    background-color: #ffffff;
-  }
-  a:hover {
-    color: #747bff;
-  }
-  button {
-    background-color: #f9f9f9;
-  }
 }

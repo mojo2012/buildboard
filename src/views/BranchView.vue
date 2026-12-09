@@ -1,74 +1,150 @@
 <script setup lang="ts">
-import { type JenkinsBuild, type JenkinsJob } from '#app/api/JenkinsApi.ts';
+import type { JenkinsBuild, JenkinsJob } from '#app/api/JenkinsApi.ts';
 import BranchDetails from '#app/components/BranchDetails.vue';
+import BranchToolbar from '#app/components/BranchToolbar.vue';
 import BreadCrumbs from '#app/components/BreadCrumbs.vue';
+import Pagination from '#app/components/Pagination.vue';
 import Spinner from '#app/components/Spinner.vue';
+import { STOPPING_REFRESH_MS, useBuildActions } from '#app/composables/useBuildActions.ts';
 import { useJenkinsApi } from '#app/composables/useJenkinsApi.ts';
-import { onMounted, ref, watch, type Ref } from 'vue';
-import { useRoute } from 'vue-router';
+import { usePolling } from '#app/composables/usePolling.ts';
+import { errorMessage } from '#app/utils/errors.ts';
+import { displaySegments } from '#app/utils/itemNames.ts';
+import { computed, onMounted, ref, watch } from 'vue';
 
-const route = useRoute()
+/** Build list of a job (pipeline, branch of a multibranch project, freestyle project, ...) */
+const props = defineProps<{
+  fullName: string;
+}>();
+
 const jenkins = useJenkinsApi();
 
+const DEFAULT_PAGE_SIZE = 20;
+
 const isLoading = ref(true);
-const branch: Ref<JenkinsJob | null> = ref(null);
-const breadCrumbs: Ref<string[]> = ref([]);
+const isPageLoading = ref(false);
+const loadError = ref<string | null>(null);
+const job = ref<JenkinsJob | null>(null);
+const breadCrumbs = computed(() => displaySegments(props.fullName));
 
-onMounted(async () => {
-  loadBranchDetails();
-})
+const builds = ref<JenkinsBuild[]>([]);
+const totalBuilds = ref(0);
+const page = ref(1);
+const pageSize = ref(DEFAULT_PAGE_SIZE);
 
-const loadBranchDetails = async() => {
-  const name = route.params.branch as string
+// Ignores responses of outdated requests when pages are switched quickly
+let pageRequestId = 0;
 
-  branch.value = null;
-  branch.value = await jenkins.getJenkinsWorkflowJob(name);
-  isLoading.value = false;
+/*
+ * Auto refresh: while a build is running (status, input required) or a newly started
+ * build hasn't shown up yet, the current page is reloaded periodically.
+ */
+const AUTO_REFRESH_MS = 4000;
+const WAIT_FOR_STARTED_BUILD_MS = 60_000;
+let waitForBuildUntil = 0;
+let totalBeforeStart = 0;
 
-  breadCrumbs.value = (branch.value.fullName?.split("/") ?? [])
-      .map(name => decodeURIComponent(name));
+const isWaitingForStartedBuild = () => Date.now() < waitForBuildUntil && totalBuilds.value <= totalBeforeStart;
+
+// Cancel, force stop and delete
+const { pendingActions, actionError, isStopping, syncWithBuilds, runBuildAction } = useBuildActions(() => loadBuilds({ silent: true }));
+
+const autoRefresh = usePolling(
+  () => loadBuilds({ silent: true }),
+  () => {
+    if (isStopping()) return STOPPING_REFRESH_MS;
+    return builds.value.some(b => b.building) || isWaitingForStartedBuild() ? AUTO_REFRESH_MS : null;
+  }
+);
+
+async function loadJob() {
+  isLoading.value = true;
+  loadError.value = null;
+
+  try {
+    [job.value] = await Promise.all([jenkins.getJob(props.fullName), loadBuilds()]);
+  } catch (err) {
+    loadError.value = errorMessage(err);
+  } finally {
+    isLoading.value = false;
+  }
 }
 
-const onCancelBuild = async(build: JenkinsBuild) => {
-  const updatedJob = await jenkins.cancelBuild(build);
+async function loadBuilds(options: { silent?: boolean } = {}) {
+  const requestId = ++pageRequestId;
+  // Silent reloads (auto refresh) don't dim the list
+  if (!options.silent) isPageLoading.value = true;
 
-  Object.assign(build, updatedJob);
+  try {
+    // Counting all builds is expensive; the auto refresh only needs it to notice a new build
+    const withTotal = !options.silent || isWaitingForStartedBuild();
+    const result = await jenkins.getBuildPage(props.fullName, page.value, pageSize.value, { withTotal });
+    if (requestId !== pageRequestId) return;
+
+    builds.value = result.builds;
+    syncWithBuilds(result.builds);
+    if (result.total !== undefined) totalBuilds.value = result.total;
+    autoRefresh.schedule();
+
+    // The current page may no longer exist, e.g. after deleting the last build on it
+    const lastPage = Math.max(1, Math.ceil(totalBuilds.value / pageSize.value));
+    if (page.value > lastPage) page.value = lastPage;
+  } finally {
+    if (requestId === pageRequestId) isPageLoading.value = false;
+  }
 }
 
-const onDeleteBuild = async(build: JenkinsBuild) => {
-  const updatedJob = await jenkins.deleteBuild(build);
-
-  build.id = null;
+function onBuildStarted() {
+  totalBeforeStart = totalBuilds.value;
+  waitForBuildUntil = Date.now() + WAIT_FOR_STARTED_BUILD_MS;
+  // The new build is the newest, so it appears on the first page
+  if (page.value !== 1) page.value = 1;
+  else autoRefresh.refresh();
 }
 
-watch(() => route.params.branch, () => {
-  loadBranchDetails();
-})
+
+onMounted(loadJob);
+
+watch([page, pageSize], () => {
+  if (!isLoading.value) loadBuilds();
+});
 </script>
 
 <template>
-  <section class="branch-view">
-    <template v-if="isLoading">
-      <Spinner class="center-content"></Spinner>
-    </template>
-    <template v-else>
-      <template v-if="branch">
-        <BreadCrumbs :items="breadCrumbs"></BreadCrumbs>
-        <BranchDetails :branch="branch" @on-cancel-build="onCancelBuild" @on-delete-clicked="onDeleteBuild" />
-      </template>
-      <!-- <template v-if="!isLoading && !branch">
-        <h1 class="center-content">Something went wrong ...</h1>
-      </template> -->
+  <section class="view branch-view">
+    <div v-if="isLoading" class="view-loading"><Spinner /></div>
+    <div v-else-if="loadError" class="view-loading text-error">Failed to load the job: {{ loadError }}</div>
+    <template v-else-if="job">
+      <BreadCrumbs :items="breadCrumbs" />
+      <BranchToolbar :job="job" :is-refreshing="isPageLoading" @build-started="onBuildStarted" @refresh="loadBuilds()" />
+      <div v-if="actionError" class="message message-error action-error">{{ actionError }}</div>
+      <div class="build-page" :class="{ 'page-loading': isPageLoading }">
+        <BranchDetails :builds="builds" :pending-actions="pendingActions"
+                       @cancel="runBuildAction($event, 'cancel')" @force-stop="runBuildAction"
+                       @delete="runBuildAction($event, 'delete')" @input-handled="loadBuilds({ silent: true })" />
+        <Pagination v-if="totalBuilds > 0" v-model:page="page" v-model:page-size="pageSize" :total="totalBuilds" class="build-pagination" />
+      </div>
     </template>
   </section>
 </template>
 
 <style scoped>
-:root {
-  .center-content {
-    /* position: absolute; */
-    /* top: 50%; */
-    text-align: center;
-  }
+.build-page {
+  transition: opacity 0.15s;
+}
+
+/* Keep the current page visible (dimmed) while the next one loads */
+.build-page.page-loading {
+  opacity: 0.5;
+  pointer-events: none;
+}
+
+.build-pagination {
+  padding-left: 0.5rem;
+  padding-right: 0.5rem;
+}
+
+.action-error {
+  margin: 0.5rem;
 }
 </style>

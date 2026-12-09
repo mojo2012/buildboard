@@ -1,43 +1,101 @@
 <script setup lang="ts">
-import { type JenkinsItem } from '#app/api/JenkinsApi.ts';
+import ActivityMenu from '#app/components/ActivityMenu.vue';
 import Navigation from '#app/components/Navigation.vue';
+import NewItemDialog from '#app/components/NewItemDialog.vue';
+import { closeNewItemDialog, containingFolder, newItemDialog, openNewItemDialog } from '#app/composables/useNewItemDialog.ts';
 import Spinner from '#app/components/Spinner.vue';
+import UserMenu from '#app/components/UserMenu.vue';
 import { useJenkinsApi } from '#app/composables/useJenkinsApi.ts';
-import { ref, type Ref } from 'vue';
-import { RouterView } from 'vue-router';
+import { provideNavigationFilter } from '#app/composables/useNavigationFilter.ts';
+import { expandPathTo, itemTree as items, loadItemTree } from '#app/composables/useItemTree.ts';
+import { routeFullName } from '#app/routing/itemRoutes.ts';
+import { SIDEBAR_MIN_WIDTH, useSidebar } from '#app/composables/useSidebar.ts';
+import { useTemplateRef, watch } from 'vue';
+import { RouterLink, RouterView, useRoute } from 'vue-router';
 
-const items: Ref<JenkinsItem[]> = ref([]);
-const baseUrl = import.meta.env.VITE_JENKINS_SERVER;
-const jenkins = useJenkinsApi(baseUrl);
+const jenkins = useJenkinsApi();
+const route = useRoute();
 
-const loadJenkinsBuildConfigs = async (): Promise<void> => {
+// All folders, projects and branches (hierarchical)
+loadItemTree(jenkins).catch((ex) => console.error(ex));
 
-  // Get all items with hierarchical structure
-  try {
-    const allItems = await jenkins.getAllItems({typeFilter: ['folder', 'freestyle-project', 'matrix-project', 'multibranch', 'organization-folder', 'pipeline']});
-    items.value.push(... allItems);
-  } catch (ex) {
-    console.error(ex);
-  }
-}
+// The item that is open (e.g. after loading a URL or opening a running build) is shown in the tree
+watch([items, () => routeFullName(route)], ([, fullName]) => {
+  if (fullName) expandPathTo(fullName);
+}, { immediate: true });
 
-loadJenkinsBuildConfigs();
+const sidebar = useSidebar();
+const sidebarPanel = useTemplateRef<HTMLElement>('sidebarPanel');
+
+// Keeps the selected item visible, e.g. when a URL deep in the tree is opened. Runs after the
+// DOM update (the path to it has been expanded above), and only when the selection changes,
+// the tree appears or the sidebar is shown, so a tree refresh doesn't move the scroll position.
+watch([() => routeFullName(route), () => items.value.length > 0, sidebar.visible], () => {
+  sidebarPanel.value?.querySelector('.item-selected')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+}, { flush: 'post' });
+
+const navigationFilter = provideNavigationFilter(items);
 
 </script>
 
 <template>
   <header>
-    <span>Jenkins Vue</span>
+    <div class="header-left">
+      <button type="button" class="header-button" @click="sidebar.toggle()"
+              :title="sidebar.visible.value ? 'Hide sidebar' : 'Show sidebar'"
+              :aria-label="sidebar.visible.value ? 'Hide sidebar' : 'Show sidebar'"
+              :aria-expanded="sidebar.visible.value" aria-controls="sidebar">
+        <svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true">
+          <rect x="2.5" y="3.5" width="15" height="13" rx="2" fill="none" stroke="currentColor" stroke-width="1.5" />
+          <line x1="8" y1="3.5" x2="8" y2="16.5" stroke="currentColor" stroke-width="1.5" />
+          <rect v-if="sidebar.visible.value" x="3.25" y="4.25" width="4" height="11.5" rx="1" fill="currentColor" opacity="0.35" />
+        </svg>
+      </button>
+    </div>
+    <span class="app-title">Jenkins Vue</span>
+    <div class="header-right">
+      <ActivityMenu />
+      <UserMenu />
+    </div>
   </header>
 
   <template v-if="items.length > 0">
-    <div class="layout">
-      <aside>
-        <Navigation
-            :items="items"
-            display-property="displayName"
-            children-property="jobs" />
+    <div class="layout" :class="{ resizing: sidebar.isResizing.value }">
+      <!-- v-show keeps the tree state (expanded items) while hidden -->
+      <aside v-show="sidebar.visible.value" id="sidebar" ref="sidebarPanel" :style="{ width: sidebar.width.value + 'px' }">
+        <div class="tree-filter">
+          <svg class="filter-icon" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+            <circle cx="7" cy="7" r="4.5" fill="none" stroke="currentColor" stroke-width="1.5" />
+            <path d="M10.5 10.5L14 14" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+          </svg>
+          <input v-model="navigationFilter.query.value" type="search" placeholder="Filter" aria-label="Filter projects and branches"
+                 @keydown.esc="navigationFilter.query.value = ''" />
+          <button v-if="navigationFilter.query.value" type="button" class="clear-filter" title="Clear filter" aria-label="Clear filter"
+                  @click="navigationFilter.query.value = ''">×</button>
+        </div>
+        <!-- Fixed entry above the tree: the start page -->
+        <RouterLink :to="{ name: 'home' }" class="home-link" :class="{ 'item-selected': route.name === 'home' }">
+          <img src="/icons/recent-builds.svg" width="16" height="16" alt="" />
+          <span>Recent builds</span>
+        </RouterLink>
+        <p v-if="navigationFilter.isActive.value && navigationFilter.matchCount.value === 0" class="no-matches">No matches.</p>
+        <Navigation :items="items" />
+
+        <!-- Stays at the bottom of the sidebar -->
+        <div class="sidebar-footer">
+          <!-- New items go into the folder of the page that is open (if any) -->
+          <button type="button" class="new-item-button" @click="openNewItemDialog(containingFolder(routeFullName(route)))">
+            <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+              <path d="M8 3v10M3 8h10" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+            </svg>
+            New project
+          </button>
+        </div>
       </aside>
+      <div v-show="sidebar.visible.value" class="resize-handle" role="separator" aria-orientation="vertical"
+           aria-label="Resize sidebar" tabindex="0" title="Drag to resize, double-click to reset"
+           :aria-valuenow="sidebar.width.value" :aria-valuemin="SIDEBAR_MIN_WIDTH" :aria-valuemax="sidebar.maxWidth()"
+           @pointerdown="sidebar.startResize" @keydown="sidebar.onResizeKey" @dblclick="sidebar.resetWidth()"></div>
       <main>
         <RouterView />
       </main>
@@ -46,12 +104,19 @@ loadJenkinsBuildConfigs();
   <template v-else>
     <Spinner></Spinner>
   </template>
+
+  <NewItemDialog v-if="newItemDialog.open" :parent="newItemDialog.parent" @close="closeNewItemDialog" />
 </template>
 
 <style scoped>
 header {
   background-color: var(--primary-color);
   padding: 5px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  /* Above the layout (e.g. the sidebar resize handle), so header dropdowns overlay it */
+  z-index: 10;
   top: 0;
   position: absolute;
   width: 100%;
@@ -59,9 +124,28 @@ header {
   max-height: var(--header-height);
   box-sizing: border-box;
 
-  h1 {
+}
 
-  }
+.header-left {
+  position: absolute;
+  left: 0.5rem;
+  /* Full header height, so the buttons are vertically centered */
+  top: 0;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.header-right {
+  position: absolute;
+  right: 0.5rem;
+  /* Full header height, so the buttons are vertically centered */
+  top: 0;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
 }
 
 .layout {
@@ -71,16 +155,165 @@ header {
 }
 
 aside {
-  flex: 0 0 var(--navigation-width);
+  flex: 0 0 auto;
+  box-sizing: border-box;
   background-color: var(--primary-background-color-light);
   padding: 10px;
-  border-right: 1px solid var(--color-grey-dark);
   overflow-y: auto;
+  /* Items scrolled into view stay clear of the sticky filter and footer */
+  scroll-padding-top: 4rem;
+  scroll-padding-bottom: 4.5rem;
+  /* Column, so the footer can sit at the bottom when the tree is short */
+  display: flex;
+  flex-direction: column;
+}
+
+aside > * {
+  flex-shrink: 0;
+}
+
+/* At the bottom: pushed down when the tree is short, sticky while it scrolls */
+.sidebar-footer {
+  position: sticky;
+  bottom: -10px;
+  z-index: 1;
+  margin: auto -10px -10px;
+  padding: 6px 10px;
+  background-color: var(--primary-background-color-light);
+  border-top: 1px solid var(--color-grey-light);
+}
+
+.new-item-button {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  padding: 0.4rem 0.5rem;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: #333;
+  font-size: 0.95rem;
+  font-weight: normal;
+  text-align: left;
+}
+
+/* Only a hover background; no highlight after clicking (focus ring for keyboard use only, see style.css) */
+.new-item-button:hover {
+  background: rgba(0, 0, 0, 0.06);
+}
+
+.new-item-button:focus-visible {
+  outline-offset: -2px;
+}
+
+/* Stays at the top while the tree scrolls */
+.tree-filter {
+  position: sticky;
+  top: -10px;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  margin: -10px -10px 6px;
+  padding: 8px 10px;
+  background-color: var(--primary-background-color-light);
+  border-bottom: 1px solid var(--color-grey-light);
+}
+
+.filter-icon {
+  position: absolute;
+  left: 18px;
+  color: #888;
+  pointer-events: none;
+}
+
+/* Look of the input: see style.css; room for the search icon and the clear button */
+.tree-filter input {
+  flex: 1;
+  min-width: 0;
+  font-size: 0.95rem;
+  padding: 0 1.8rem;
+}
+
+/* Own clear button instead of the browser's */
+.tree-filter input::-webkit-search-cancel-button {
+  display: none;
+}
+
+.clear-filter {
+  position: absolute;
+  right: 14px;
+  width: 1.4rem;
+  height: 1.4rem;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: #666;
+  font-size: 1.1rem;
+  line-height: 1;
+}
+
+.clear-filter:hover {
+  background: rgba(0, 0, 0, 0.08);
+}
+
+/* Lined up with the root items of the tree: icon below their icons, label below their labels */
+.home-link {
+  display: flex;
+  align-items: center;
+  margin: 0 0 4px;
+  padding: 0 0 4px 30px;
+  border-bottom: 1px solid var(--color-grey-light);
+  color: inherit;
+  text-decoration: none;
+}
+
+.home-link img {
+  padding: 5px;
+}
+
+.home-link.item-selected {
+  font-weight: bold;
+}
+
+.no-matches {
+  color: #888;
+  font-size: 0.9rem;
+  margin: 0.5rem 0.25rem;
+}
+
+/* Wide, invisible grab area around a 1px border line */
+.resize-handle {
+  flex: 0 0 7px;
+  margin-left: -3px;
+  margin-right: -3px;
+  position: relative;
+  z-index: 1;
+  cursor: col-resize;
+  touch-action: none;
+  background: linear-gradient(to right, transparent 3px, var(--color-grey-dark) 3px, var(--color-grey-dark) 4px, transparent 4px);
+}
+
+.resize-handle:hover,
+.resize-handle:focus-visible,
+.resizing .resize-handle {
+  outline: none;
+  background: linear-gradient(to right, transparent 2px, var(--primary-color) 2px, var(--primary-color) 5px, transparent 5px);
+}
+
+/* No text selection and a consistent cursor while dragging */
+.layout.resizing {
+  cursor: col-resize;
+  user-select: none;
 }
 
 main {
   flex: 1;
   overflow-y: auto;
+  /* Lets views fill the full height (e.g. to center a loading spinner) */
+  display: flex;
+  flex-direction: column;
   background: var(--background-color, #fff);
 }
 </style>

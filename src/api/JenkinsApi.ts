@@ -1,133 +1,44 @@
 /**
- * Jenkins TypeScript API Client
- *
- * A TypeScript library for interacting with the Jenkins API,
- * focusing on retrieving the hierarchical structure of projects,
- * folders, and build configurations.
+ * Client for the Jenkins REST API: items, builds, console logs, inputs, configuration,
+ * multibranch scans, activity (executors and queue) and creating items.
  */
 
 import { HttpError } from "#app/api/HttpError.ts";
-import { Buffer } from "buffer";
+import { errorMessage } from "#app/utils/errors.ts";
+import { isContainerType, itemTypeOf } from "#app/api/itemTypes.ts";
+import { decodeName, displayPath, fullNameFromUrl } from "#app/utils/itemNames.ts";
+import type {
+	ConsoleOutputChunk,
+	JenkinsBranchSummary,
+	JenkinsBuild,
+	JenkinsBuildDetails,
+	JenkinsConnection,
+	JenkinsCredential,
+	JenkinsItem,
+	JenkinsItemBase,
+	JenkinsJob,
+	JenkinsParameterDefinition,
+	JenkinsParameterValues,
+	JenkinsPendingInput,
+	JenkinsQueuedItem,
+	JenkinsRunningItem,
+	JenkinsScanStatus,
+	JenkinsUser,
+} from "#app/api/types.ts";
 
-/**
- * Tree node interface for visualization
- */
-interface TreeNode {
-	id: string;
-	name: string;
-	type: JenkinsItemType;
-	url: string;
-	children?: TreeNode[];
-}
+export * from "#app/api/types.ts";
 
-// Types representing Jenkins structure
-export interface JenkinsCredentials {
-	username: string;
-	apiToken: string;
-	baseUrl: string;
-}
+/** Item fields loaded for every level of the navigation tree */
+const TREE_ITEM_FIELDS = "_class,name,fullName,displayName,fullDisplayName,url,description,color,buildable";
+/** Levels of the navigation tree, e.g. folder › multibranch project › branch (one spare level) */
+const TREE_DEPTH = 4;
 
-export type JenkinsItemType =
-	| "folder"
-	| "workflow-job"
-	| "freestyle-project"
-	| "pipeline"
-	| "multibranch"
-	| "organization-folder"
-	| "maven-project"
-	| "matrix-project";
+/** Build fields of build lists (state, timing, who started it, input) */
+const BUILD_FIELDS =
+	"_class,id,number,url,result,building,timestamp,duration,estimatedDuration,actions[causes[shortDescription,userId,userName],waitingForInput]";
 
-export interface JenkinsItemBase {
-	_class: string;
-	name: string;
-	fullName: string;
-	displayName: string;
-	fullDisplayName: string;
-	url: string;
-	description?: string;
-	type: JenkinsItemType;
-}
-
-export interface JenkinsFolder extends JenkinsItemBase {
-	type: "folder";
-	jobs: JenkinsItem[];
-}
-
-export interface JenkinsJob extends JenkinsItemBase {
-	type: "workflow-job" | "freestyle-project" | "pipeline";
-	buildable: boolean;
-	inQueue: boolean;
-	lastBuild?: JenkinsBuild;
-	healthReport: JenkinsHealthReport[];
-	builds: JenkinsBuild[];
-}
-
-export interface JenkinsMultiBranchPipeline extends JenkinsItemBase {
-	type: "multibranch";
-	jobs: JenkinsJob[]; // Branches
-}
-
-export interface JenkinsOrganizationFolder extends JenkinsItemBase {
-	type: "organization-folder";
-	jobs: JenkinsMultiBranchPipeline[]; // Repositories
-}
-
-export interface JenkinsMatrixProject extends JenkinsItemBase {
-	type: "matrix-project";
-	axes: {
-		name: string;
-		values: string[];
-	}[];
-}
-
-export type JenkinsItem =
-	| JenkinsFolder
-	| JenkinsJob
-	| JenkinsMultiBranchPipeline
-	| JenkinsOrganizationFolder
-	| JenkinsMatrixProject;
-
-export interface JenkinsBuild {
-	id: string | null;
-	number: number;
-	url: string;
-	result?:
-		| "SUCCESS"
-		| "FAILURE"
-		| "UNSTABLE"
-		| "ABORTED"
-		| "NOT_BUILT"
-		| "IN_PROGRESS";
-	building: boolean;
-	timestamp: number;
-	duration: number;
-	estimatedDuration: number;
-	builtOn?: string;
-	actions?: any[];
-	changeSet?: object;
-	causes?: Array<{
-		shortDescription: string;
-		userId?: string;
-		userName?: string;
-	}>;
-	expanded?: boolean
-}
-
-export interface JenkinsHealthReport {
-	description: string;
-	score: number;
-}
-
-export interface FetchOptions {
-	depth?: number; // API depth parameter
-	tree?: string; // API tree parameter for filtering
-	fetchBuilds?: boolean; // Whether to include build information
-	maxItems?: number; // Maximum number of items to fetch
-	typeFilter?: JenkinsItemType[];
-}
-
-// Interface for raw API responses to avoid using any
-export interface JenkinsApiResponse {
+/** Raw item as returned by the API (only the fields requested above) */
+interface RawItem {
 	_class: string;
 	name: string;
 	fullName?: string;
@@ -135,440 +46,147 @@ export interface JenkinsApiResponse {
 	fullDisplayName?: string;
 	url: string;
 	description?: string;
+	color?: string;
 	buildable?: boolean;
-	inQueue?: boolean;
-	healthReport?: Array<{ description: string; score: number }>;
-	lastBuild?: {
-		id: string;
-		number: number;
-		url: string;
-		result?: string;
-		building?: boolean;
-		timestamp: number;
-		duration: number;
-		estimatedDuration: number;
-	};
-	jobs?: JenkinsApiResponse[];
-	axes?: Array<{ name: string; values: string[] }>;
+	jobs?: RawItem[];
 }
 
-export interface JenkinsRootResponse {
-	jobs: JenkinsApiResponse[];
+/** Request body: JSON, form fields (application/x-www-form-urlencoded) or XML */
+type RequestBody =
+	| { json: unknown }
+	| { form: Record<string, string> | URLSearchParams }
+	| { xml: string };
+
+interface RequestOptions {
+	params?: Record<string, string>;
+	body?: RequestBody;
 }
 
-// Main Jenkins API Client
 export class JenkinsApi {
-	private credentials: JenkinsCredentials;
-	private headers: HeadersInit;
+	private readonly baseUrl: string;
+	private readonly headers: Record<string, string>;
+	/** Crumb (CSRF protection) for POST requests; fetched once and reused */
+	private crumb: Promise<Record<string, string>> | null = null;
 
-	public constructor(credentials: JenkinsCredentials) {
-		this.credentials = credentials;
-
-		// Set up basic authentication headers
-		const authString = Buffer.from(
-			`${credentials.username}:${credentials.apiToken}`
-		).toString("base64");
-
+	public constructor(connection: JenkinsConnection) {
+		this.baseUrl = connection.baseUrl;
 		this.headers = {
-			Authorization: `Basic ${authString}`,
-			"Content-Type": "application/json",
+			Authorization: `Basic ${btoa(`${connection.username}:${connection.apiToken}`)}`,
 			Accept: "application/json",
+			// Messages and type names (e.g. of credentials) in English, like the UI
+			"Accept-Language": "en",
 		};
 	}
 
-	private getRelativePath(url?: string): string {
-		try {
-			// Prüft, ob absolute URL
-			const parsed = new URL(url ?? "/");
-			return parsed.pathname + parsed.search + parsed.hash;
-		} catch {
-			// Wenn kein Protokoll vorhanden ist → relative URL
-			return url ?? "/";
-		}
+	/* ----- Requests ----- */
+
+	private async get(path: string, params: Record<string, string> = {}): Promise<Response> {
+		return this.request("GET", path, { params });
+	}
+
+	private async getJson<T>(path: string, params: Record<string, string> = {}): Promise<T> {
+		return (await this.get(path, params)).json();
 	}
 
 	/**
-	 * Helper methods to make API requests
+	 * POST with crumb. Jenkins answers actions (stop, delete, submit input, ...) with a redirect
+	 * to an HTML page; that redirect means success. It isn't followed: its Location lacks the
+	 * proxy prefix (it would end in a 404) and the page isn't needed anyway.
 	 */
-	private async doGetRequest<T>(
-		path: string,
-		params: Record<string, string> = {}
-	): Promise<T> {
-		return this.doRequest("GET", path, params);
+	private async post(path: string, options: RequestOptions = {}): Promise<Response> {
+		try {
+			return await this.request("POST", path, options, await this.getCrumb());
+		} catch (error) {
+			// The crumb may have expired: fetch a new one and try once more
+			if (error instanceof HttpError && error.status === 403 && this.crumb) {
+				this.crumb = null;
+				return this.request("POST", path, options, await this.getCrumb());
+			}
+			throw error;
+		}
 	}
 
-	private async doPostRequest<T>(
-		path: string,
-		params: Record<string, string> = {},
-		data?: Record<string, string>
-	): Promise<T> {
-		return this.doRequest("POST", path, params, data, true);
+	private getCrumb(): Promise<Record<string, string>> {
+		this.crumb ??= this.getJson<{ crumbRequestField: string; crumb: string }>("/crumbIssuer/api/json")
+			.then((data) => ({ [data.crumbRequestField]: data.crumb }))
+			.catch((error) => {
+				this.crumb = null;
+				throw new Error(`Failed to obtain a Jenkins crumb: ${errorMessage(error)}`);
+			});
+		return this.crumb;
 	}
 
-	private async doRequest<T>(
+	private async request(
 		method: "GET" | "POST",
 		path: string,
-		params: Record<string, string> = {},
-		body?: Record<string, string>,
-		addCrumbHeaders = false
-	): Promise<T> {
-		path = this.getRelativePath(path);
+		{ params = {}, body }: RequestOptions,
+		extraHeaders: Record<string, string> = {}
+	): Promise<Response> {
+		// Absolute Jenkins URLs (e.g. build.url) are made relative to the configured base URL (the proxy)
+		const relative = /^https?:\/\//.test(path) ? new URL(path).pathname + new URL(path).search : path;
+		const url = new URL("." + relative, this.baseUrl);
+		Object.entries(params).forEach(([key, value]) => url.searchParams.append(key, value));
 
-		const url = new URL("." + path, this.credentials.baseUrl);
+		const headers = { ...this.headers, ...extraHeaders };
+		let data: string | undefined;
 
-		// Add query parameters
-		Object.entries(params).forEach(([key, value]) => {
-			url.searchParams.append(key, value);
-		});
+		if (body && "json" in body) {
+			data = JSON.stringify(body.json);
+			headers["Content-Type"] = "application/json";
+		} else if (body && "form" in body) {
+			data = new URLSearchParams(body.form).toString();
+			headers["Content-Type"] = "application/x-www-form-urlencoded";
+		} else if (body && "xml" in body) {
+			data = body.xml;
+			headers["Content-Type"] = "application/xml; charset=utf-8";
+		}
 
-		const headers = addCrumbHeaders
-			? await this.getCrumbHeaders()
-			: this.headers;
-		const data = body != undefined ? JSON.stringify(body) : null;
-
-		const response = await fetch(url.toString(), {
-			method: method,
-			headers: headers,
+		const response = await fetch(url, {
+			method,
+			headers,
 			body: data,
-			redirect: "follow",
+			redirect: method === "POST" ? "manual" : "follow",
 		});
 
-		const responseBody = await response.text();
+		if (response.ok || response.type === "opaqueredirect") return response;
 
-		if (response.ok) {
-			return JSON.parse(responseBody) as Promise<T>;
-		} else {
-			throw new HttpError(response.status);
-		}
+		// Jenkins explains some errors in a header (e.g. invalid names when creating items)
+		throw new HttpError(response.status, response.headers.get("X-Error") ?? undefined);
 	}
 
-	private async getCrumbHeaders(): Promise<HeadersInit> {
-		try {
-			const crumb = await this.doRequest<{
-				crumbRequestField: string;
-				crumb: string;
-			}>("GET", "/crumbIssuer/api/json", undefined, undefined, false);
-
-			const headersWithCrumb: HeadersInit = {
-				...this.headers,
-				[crumb.crumbRequestField]: crumb.crumb,
-			};
-
-			return headersWithCrumb;
-		} catch (crumbErr) {
-			throw new Error(
-				`Failed to obtain Jenkins crumb for cancelling build: ${
-					(crumbErr as Error).message
-				}`
-			);
-		}
+	/** Converts a full name ("a/b/c") into a job path ("/job/a/job/b/job/c") */
+	private jobPath(fullName: string): string {
+		return "/job/" + fullName.split("/").map(encodeURIComponent).join("/job/");
 	}
 
-	public async cancelBuild(build: JenkinsBuild): Promise<JenkinsBuild> {
-		try {
-			// Jenkins exposes a simple stop endpoint on the build URL
-			const stopUrl = new URL("stop", build.url).toString();
+	/** Path of a folder that can contain items; the Jenkins root for "" */
+	private containerPath(parentFullName: string): string {
+		return parentFullName ? this.jobPath(parentFullName) : "";
+	}
 
-			const response = await this.doPostRequest<{}>(stopUrl);
+	/* ----- Items ----- */
 
-			console.debug("Cancel response: ", response);
-		} catch (error) {
-			console.debug("Cancel error", error);
-			// if (error instanceof HttpError && error.status == 404) {
-				// ignore as this seems to be an bug in the jenkins API
-				// return true;
-			// }
+	/** All folders, projects and jobs as a tree (children in "jobs") */
+	public async getAllItems(): Promise<JenkinsItem[]> {
+		let tree = TREE_ITEM_FIELDS;
+		for (let level = 1; level < TREE_DEPTH; level++) tree = `${TREE_ITEM_FIELDS},jobs[${tree}]`;
 
-			// const msg = (error as Error)?.message ?? String(error);
-			// throw new Error(`Failed to cancel build ${build.url}: ${msg}`);
+		const response = await this.getJson<{ jobs?: RawItem[] }>("/api/json", { tree: `jobs[${tree}]` });
+		return (response.jobs ?? []).map((item) => this.mapItem(item));
+	}
+
+	private mapItem(item: RawItem): JenkinsItem {
+		const base = this.mapItemBase(item);
+
+		if (isContainerType(base.type)) {
+			return { ...base, type: base.type as JenkinsItem["type"], jobs: (item.jobs ?? []).map((child) => this.mapItem(child)) } as JenkinsItem;
 		}
 
-		try {
-			const getUrl = new URL("api/json?pretty=true", build.url).toString();
-			const updatedJob = await this.doGetRequest<JenkinsBuild>(getUrl);
-
-			return updatedJob;
-		} catch(error) {
-			throw error;
-		}
+		return { ...base, type: base.type as JenkinsJob["type"], color: item.color, buildable: item.buildable ?? false };
 	}
 
-	public async deleteBuild(build: JenkinsBuild): Promise<JenkinsBuild> {
-		try {
-			// Jenkins exposes a simple stop endpoint on the build URL
-			const stopUrl = new URL("doDelete", build.url).toString();
-
-			const response = await this.doPostRequest<{}>(stopUrl);
-
-			console.debug("Cancel response: ", response);
-		} catch (error) {
-			console.debug("Delete error", error);
-			// if (error instanceof HttpError && error.status == 404) {
-				// ignore as this seems to be an bug in the jenkins API
-				// return true;
-			// }
-
-			// const msg = (error as Error)?.message ?? String(error);
-			// throw new Error(`Failed to cancel build ${build.url}: ${msg}`);
-		}
-
-		try {
-			const getUrl = new URL("api/json?pretty=true", build.url).toString();
-			const updatedJob = await this.doGetRequest<JenkinsBuild>(getUrl);
-
-			return updatedJob;
-		} catch(error) {
-			throw error;
-		}
-	}
-
-	/**
-	 * Get all Jenkins items (projects, folders, jobs) as a hierarchical structure
-	 * organized based on their URLs to represent the actual Jenkins hierarchy
-	 */
-	public async getAllItems(
-		options: FetchOptions = {}
-	): Promise<JenkinsItem[]> {
-		const depth = options.depth ?? 2;
-		// Request a deep structure to have enough information for building the hierarchy
-		const tree =
-			options.tree ??
-			"jobs[name,url,fullName,displayName,fullDisplayName,description,_class,buildable,inQueue,healthReport,lastBuild[*],jobs[*,jobs[*]]]";
-
-		const response = await this.doGetRequest<JenkinsRootResponse>(
-			"/api/json",
-			{
-				depth: depth.toString(),
-				tree,
-			}
-		);
-
-		// Map the raw API response to typed Jenkins items and organize in a hierarchical structure
-		const items = this.mapItems(response.jobs, options).filter(
-			(item) =>
-				(options.typeFilter?.length ?? 0) == 0 ||
-				options.typeFilter?.includes(item.type)
-		);
-
-		return this.organizeItemsByUrl(items);
-	}
-
-	/**
-	 * Organize items in a hierarchical structure based on their URLs
-	 */
-	private organizeItemsByUrl(items: JenkinsItem[]): JenkinsItem[] {
-		// Create a map of item paths to their objects
-		const itemMap = new Map<string, JenkinsItem>();
-		const rootItems: JenkinsItem[] = [];
-
-		// First pass: add all items to the map
-		items.forEach((item) => {
-			// Extract the path from the URL
-			const url = new URL(item.url);
-			const path = url.pathname
-				.replace(/^\/+/, "") // Remove leading slashes
-				.replace(/\/+$/, ""); // Remove trailing slashes
-
-			// Store in map with path as key
-			itemMap.set(path, item);
-		});
-
-		// Second pass: organize items into hierarchy
-		itemMap.forEach((item, path) => {
-			// Skip if this is a root item (no parent path)
-			if (!path.includes("/")) {
-				rootItems.push(item);
-				return;
-			}
-
-			// Find the parent path
-			const parentPath = path.substring(0, path.lastIndexOf("/"));
-
-			// If we find a parent, add this item to its jobs array
-			const parent = itemMap.get(parentPath);
-			if (parent && this.isContainerItem(parent)) {
-				// Initialize jobs array if it doesn't exist
-				if (!("jobs" in parent)) {
-					(parent as unknown as JenkinsFolder).jobs = [];
-				}
-
-				// Add item to parent's jobs array
-				if (parent.type === "folder") {
-					(parent as JenkinsFolder).jobs.push(item);
-				} else if (parent.type === "multibranch" && this.isJob(item)) {
-					(parent as JenkinsMultiBranchPipeline).jobs.push(item);
-				} else if (
-					parent.type === "organization-folder" &&
-					this.isMultiBranchPipeline(item)
-				) {
-					(parent as JenkinsOrganizationFolder).jobs.push(item);
-				}
-			} else {
-				// If no parent found, add to root items
-				rootItems.push(item);
-			}
-		});
-
-		return rootItems;
-	}
-
-	/**
-	 * Check if an item can contain other items (folder-like)
-	 */
-	private isContainerItem(item: JenkinsItem): boolean {
-		return (
-			item.type === "folder" ||
-			item.type === "organization-folder" ||
-			item.type === "multibranch"
-		);
-	}
-
-	/**
-	 * Type guard for JenkinsJob
-	 */
-	private isJob(item: JenkinsItem): item is JenkinsJob {
-		return (
-			item.type === "workflow-job" ||
-			item.type === "freestyle-project" ||
-			item.type === "pipeline"
-		);
-	}
-
-	/**
-	 * Type guard for JenkinsMultiBranchPipeline
-	 */
-	private isMultiBranchPipeline(
-		item: JenkinsItem
-	): item is JenkinsMultiBranchPipeline {
-		return item.type === "multibranch";
-	}
-
-	/**
-	 * Get a specific Jenkins item by its path
-	 */
-	public async getItemByPath(
-		path: string,
-		options: FetchOptions = {}
-	): Promise<JenkinsItem | null> {
-		try {
-			const depth = options.depth ?? 1;
-			const itemPath = path.replace(/^\/+|\/+$/g, ""); // Remove leading/trailing slashes
-
-			const response = await this.doGetRequest<JenkinsApiResponse>(
-				`/job/${itemPath}/api/json`,
-				{
-					depth: depth.toString(),
-				}
-			);
-
-			return this.mapItem(response, options);
-		} catch (error) {
-			const typedError = error as { message?: string };
-			if (typedError.message?.includes("404")) {
-				return null;
-			}
-			throw error;
-		}
-	}
-
-	/**
-	 * Get all builds for a specific job
-	 */
-	public async getBuilds(
-		jobPath: string,
-		limit: number = 10
-	): Promise<JenkinsBuild[]> {
-		const itemPath = jobPath.replace(/^\/+|\/+$/g, "");
-
-		interface BuildsResponse {
-			builds: Array<{
-				id: string;
-				number: number;
-				url: string;
-				result?: string;
-				building: boolean;
-				timestamp: number;
-				duration: number;
-				estimatedDuration: number;
-			}>;
-		}
-
-		const response = await this.doGetRequest<BuildsResponse>(
-			`/job/${itemPath}/api/json`,
-			{
-				tree: `builds[id,number,url,result,building,timestamp,duration,estimatedDuration]{0,${limit}}`,
-			}
-		);
-
-		return response.builds.map((build) => ({
-			id: build.id,
-			number: build.number,
-			url: build.url,
-			result: build.result as JenkinsBuild["result"],
-			building: build.building,
-			timestamp: build.timestamp,
-			duration: build.duration,
-			estimatedDuration: build.estimatedDuration,
-		}));
-	}
-
-	/**
-	 * Helper method to determine Jenkins item type from _class property
-	 */
-	private getItemType(className: string): JenkinsItemType {
-		if (className.includes("hudson.model.FreeStyleProject")) {
-			return "freestyle-project";
-		} else if (
-			className.includes("org.jenkinsci.plugins.workflow.job.WorkflowJob")
-		) {
-			return "workflow-job";
-		} else if (
-			className.includes("com.cloudbees.hudson.plugins.folder.Folder") ||
-			className.includes("jenkins.branch.OrganizationFolder")
-		) {
-			return "folder";
-		} else if (
-			className.includes(
-				"org.jenkinsci.plugins.workflow.multibranch.WorkflowMultiBranchProject"
-			)
-		) {
-			return "multibranch";
-		} else if (className.includes("jenkins.branch.OrganizationFolder")) {
-			return "organization-folder";
-		} else if (className.includes("hudson.matrix.MatrixProject")) {
-			return "matrix-project";
-		} else {
-			// Default to pipeline for any other workflow-related classes
-			return "pipeline";
-		}
-	}
-
-	/**
-	 * Map API response to typed Jenkins items
-	 */
-	private mapItems(
-		items: JenkinsApiResponse[],
-		options: FetchOptions
-	): JenkinsItem[] {
-		if (!items) return [];
-
-		return items
-			.slice(0, options.maxItems)
-			.map((item) => this.mapItem(item, options))
-			.filter((item): item is JenkinsItem => item !== null);
-	}
-
-	/**
-	 * Map a single API item to its typed representation
-	 */
-	private mapItem(
-		item: JenkinsApiResponse,
-		options: FetchOptions
-	): JenkinsItem | null {
-		if (!item) return null;
-
-		const type = this.getItemType(item._class);
-		const base: JenkinsItemBase = {
+	private mapItemBase(item: RawItem): JenkinsItemBase {
+		return {
 			_class: item._class,
 			name: item.name,
 			fullName: item.fullName || item.name,
@@ -576,179 +194,514 @@ export class JenkinsApi {
 			fullDisplayName: item.fullDisplayName || item.name,
 			url: item.url,
 			description: item.description || "",
-			type,
+			type: itemTypeOf(item._class),
+		};
+	}
+
+	/** Basic information (name, type, url) of any item by its full name, e.g. "Build/ef-forecasting" */
+	public async getItemInfo(fullName: string): Promise<JenkinsItemBase> {
+		const response = await this.getJson<RawItem>(`${this.jobPath(fullName)}/api/json`, {
+			tree: "_class,name,fullName,displayName,fullDisplayName,url,description",
+		});
+		return this.mapItemBase(response);
+	}
+
+	/** A job (without builds, see getBuildPage) */
+	public async getJob(fullName: string): Promise<JenkinsJob> {
+		const response = await this.getJson<RawItem>(`${this.jobPath(fullName)}/api/json`, { tree: TREE_ITEM_FIELDS });
+		return this.mapItem(response) as JenkinsJob;
+	}
+
+	/** Reads the complete configuration (config.xml) of an item */
+	public async getItemConfig(fullName: string): Promise<string> {
+		return (await this.get(`${this.jobPath(fullName)}/config.xml`)).text();
+	}
+
+	/**
+	 * Replaces the complete configuration (config.xml) of an item.
+	 * Jenkins validates the XML and rejects it with an HTTP error if it can't be loaded.
+	 */
+	public async updateItemConfig(fullName: string, xml: string): Promise<void> {
+		await this.post(`${this.jobPath(fullName)}/config.xml`, { body: { xml } });
+	}
+
+	/**
+	 * Validates a name for a new item in a folder (allowed characters, not taken yet).
+	 * Returns Jenkins' error message, or null if the name is fine.
+	 */
+	public async checkItemName(parentFullName: string, name: string): Promise<string | null> {
+		const response = await this.get(`${this.containerPath(parentFullName)}/checkJobName`, { value: name });
+		return formValidationError(await response.text());
+	}
+
+	/**
+	 * Checks whether Jenkins can access a Git repository with the given credentials
+	 * (runs "git ls-remote" on the Jenkins server, nothing is changed).
+	 * Returns Jenkins' error message, or null if the repository is reachable.
+	 */
+	public async checkGitRepository(url: string, credentialsId: string): Promise<string | null> {
+		const response = await this.post("/descriptorByName/hudson.plugins.git.UserRemoteConfig/checkUrl", {
+			body: { form: { value: url, credentialsId } },
+		});
+		return formValidationError(await response.text());
+	}
+
+	/** Credentials of the global store that can be used to access repositories */
+	public async getCredentials(): Promise<JenkinsCredential[]> {
+		const data = await this.getJson<{ credentials?: JenkinsCredential[] }>("/credentials/store/system/domain/_/api/json", {
+			tree: "credentials[id,displayName,typeName]",
+		});
+		return data.credentials ?? [];
+	}
+
+	/**
+	 * Creates a new item (project, pipeline, folder, ...) from a config.xml.
+	 * Returns the full name of the created item.
+	 */
+	public async createItem(parentFullName: string, name: string, configXml: string): Promise<string> {
+		await this.post(`${this.containerPath(parentFullName)}/createItem`, { params: { name }, body: { xml: configXml } });
+		return parentFullName ? `${parentFullName}/${name}` : name;
+	}
+
+	/* ----- User ----- */
+
+	/** The user the app is connected as */
+	public async getCurrentUser(): Promise<JenkinsUser> {
+		const data = await this.getJson<{
+			id: string;
+			fullName: string;
+			description: string | null;
+			absoluteUrl: string;
+			property?: { address?: string }[];
+		}>("/me/api/json", { tree: "id,fullName,description,absoluteUrl,property[address]" });
+
+		return {
+			id: data.id,
+			fullName: data.fullName || data.id,
+			description: data.description || undefined,
+			// The e-mail address is a user property (Mailer plugin)
+			email: data.property?.find((property) => property.address)?.address,
+			url: data.absoluteUrl,
+		};
+	}
+
+	/* ----- Builds ----- */
+
+	/**
+	 * Loads one page of builds of a job, newest first.
+	 * Uses "allBuilds" because Jenkins caps "builds" at 100 entries. Counting all builds is
+	 * comparatively expensive (Jenkins loads every build record), so it can be skipped.
+	 */
+	public async getBuildPage(
+		fullName: string,
+		page: number,
+		pageSize: number,
+		options: { withTotal?: boolean } = {}
+	): Promise<{ builds: JenkinsBuild[]; total?: number }> {
+		const path = `${this.jobPath(fullName)}/api/json`;
+		const start = (page - 1) * pageSize;
+
+		const [pageResponse, countResponse] = await Promise.all([
+			this.getJson<{ allBuilds?: JenkinsBuild[] }>(path, { tree: `allBuilds[${BUILD_FIELDS}]{${start},${start + pageSize}}` }),
+			options.withTotal === false
+				? undefined
+				: this.getJson<{ allBuilds?: Array<{ number: number }> }>(path, { tree: "allBuilds[number]" }),
+		]);
+
+		return {
+			builds: pageResponse.allBuilds ?? [],
+			total: countResponse ? countResponse.allBuilds?.length ?? 0 : undefined,
+		};
+	}
+
+	/**
+	 * The newest builds of all jobs in all folders, newest first.
+	 * One request: the newest perJob builds of every job, merged and cut to limit.
+	 * (A job with more than perJob builds among the newest may miss some; fine for an overview.)
+	 */
+	public async getRecentBuilds(limit: number, perJob = 10): Promise<JenkinsBuild[]> {
+		const level = `builds[${BUILD_FIELDS}]{0,${perJob}}`;
+		let tree = level;
+		for (let depth = 1; depth < TREE_DEPTH; depth++) tree = `${level},jobs[${tree}]`;
+
+		type RawJob = { builds?: JenkinsBuild[]; jobs?: RawJob[] };
+		const response = await this.getJson<RawJob>("/api/json", { tree: `jobs[${tree}]` });
+
+		const builds: JenkinsBuild[] = [];
+		const collect = (jobs: RawJob[] = []) =>
+			jobs.forEach((job) => {
+				builds.push(...(job.builds ?? []));
+				collect(job.jobs);
+			});
+		collect(response.jobs);
+
+		return builds.sort((a, b) => b.timestamp - a.timestamp).slice(0, limit);
+	}
+
+	/**
+	 * Stops a running build. Without force Jenkins asks the build to stop, which lets a
+	 * pipeline run its post steps. Pipelines that don't react can be stopped harder:
+	 * "terminate" aborts the running steps, "kill" ends the build without any cleanup
+	 * (only after terminate). Freestyle builds only support the normal stop.
+	 */
+	public async cancelBuild(build: JenkinsBuild, force?: "terminate" | "kill"): Promise<void> {
+		const action = force === "terminate" ? "term" : force === "kill" ? "kill" : "stop";
+		await this.post(new URL(action, build.url).toString());
+	}
+
+	/** Deletes a build */
+	public async deleteBuild(build: JenkinsBuild): Promise<void> {
+		await this.post(new URL("doDelete", build.url).toString());
+	}
+
+	/**
+	 * Everything that is currently running (builds and scans) or waiting in the queue.
+	 */
+	public async getActivity(): Promise<{ running: JenkinsRunningItem[]; queued: JenkinsQueuedItem[] }> {
+		interface Executable {
+			_class: string;
+			url?: string;
+			fullDisplayName?: string;
+			displayName?: string;
+			number?: number;
+			timestamp?: number;
+			estimatedDuration?: number;
+		}
+		interface Executor {
+			progress?: number;
+			currentExecutable?: Executable | null;
+		}
+		interface ComputerResponse {
+			computer: Array<{ executors?: Executor[]; oneOffExecutors?: Executor[] }>;
+		}
+		interface QueueResponse {
+			items: Array<{
+				id: number;
+				why?: string;
+				inQueueSince: number;
+				stuck?: boolean;
+				task?: { _class?: string; name?: string; url?: string; fullDisplayName?: string };
+			}>;
+		}
+
+		const executable = "currentExecutable[_class,url,fullDisplayName,displayName,number,timestamp,estimatedDuration]";
+		const [computers, queue] = await Promise.all([
+			this.getJson<ComputerResponse>("/computer/api/json", {
+				tree: `computer[executors[progress,${executable}],oneOffExecutors[progress,${executable}]]`,
+			}),
+			this.getJson<QueueResponse>("/queue/api/json", {
+				tree: "items[id,why,inQueueSince,stuck,task[_class,name,url,fullDisplayName]]",
+			}),
+		]);
+
+		const running = new Map<string, JenkinsRunningItem>();
+
+		for (const computer of computers.computer ?? []) {
+			for (const executor of [...(computer.oneOffExecutors ?? []), ...(computer.executors ?? [])]) {
+				const exe = executor.currentExecutable;
+				if (!exe?.url || running.has(exe.url)) continue;
+
+				const isScan = /BranchIndexing|OrganizationScan|FolderComputation/.test(exe._class);
+				// Pipeline steps on agents show up as placeholders; their build is listed already
+				const isBuild = !isScan && exe.number !== undefined && !exe._class.includes("PlaceholderExecutable");
+				if (!isScan && !isBuild) continue;
+
+				const jobFullName = fullNameFromUrl(exe.url);
+				running.set(exe.url, {
+					kind: isScan ? "scan" : "build",
+					url: exe.url,
+					jobFullName,
+					displayName: exe.fullDisplayName || exe.displayName || displayPath(jobFullName, " » "),
+					number: exe.number,
+					timestamp: exe.timestamp,
+					estimatedDuration: exe.estimatedDuration,
+					progress: executor.progress ?? -1,
+				});
+			}
+		}
+
+		const queued = (queue.items ?? []).map((item) => {
+			const url = item.task?.url ?? "";
+			const jobFullName = url ? fullNameFromUrl(url) : item.task?.name ?? "";
+			return {
+				id: item.id,
+				url,
+				jobFullName,
+				displayName: item.task?.fullDisplayName || displayPath(jobFullName, " » "),
+				why: item.why,
+				inQueueSince: item.inQueueSince,
+				stuck: item.stuck ?? false,
+			};
+		});
+
+		return {
+			// Newest first
+			running: [...running.values()].sort((a, b) => (b.timestamp ?? 0) - (a.timestamp ?? 0)),
+			queued,
+		};
+	}
+
+	/**
+	 * Branches of a multibranch project with their last build.
+	 */
+	public async getBranches(projectFullName: string): Promise<JenkinsBranchSummary[]> {
+		interface Response {
+			jobs?: Array<{
+				name: string;
+				displayName?: string;
+				fullName: string;
+				url: string;
+				color?: string;
+				buildable?: boolean;
+				property?: Array<{ _class: string }>;
+				lastBuild?: JenkinsBuild | null;
+			}>;
+		}
+
+		const build = "number,url,result,building,timestamp,duration,estimatedDuration,actions[causes[userName],waitingForInput]";
+		const response = await this.getJson<Response>(`${this.jobPath(projectFullName)}/api/json`, {
+			tree: `jobs[name,displayName,fullName,url,color,buildable,property[_class],lastBuild[${build}]]`,
+		});
+
+		return (response.jobs ?? []).map((job) => ({
+			name: job.name,
+			displayName: job.displayName || decodeName(job.name),
+			fullName: job.fullName,
+			url: job.url,
+			color: job.color,
+			buildable: job.buildable ?? false,
+			hasParameters: (job.property ?? []).some((p) => p._class === "hudson.model.ParametersDefinitionProperty"),
+			lastBuild: job.lastBuild ?? undefined,
+		}));
+	}
+
+	/**
+	 * Triggers a branch indexing ("Scan Multibranch Pipeline Now").
+	 */
+	public async scanMultibranchProject(projectFullName: string): Promise<void> {
+		await this.post(`${this.jobPath(projectFullName)}/build`, { params: { delay: "0" } });
+	}
+
+	/**
+	 * Status of the last/current branch indexing. Jenkins has no JSON API for it,
+	 * so it is read from the indexing log: "X-More-Data" tells whether it is running,
+	 * the log contains start time, duration and result.
+	 */
+	public async getScanStatus(projectFullName: string): Promise<JenkinsScanStatus> {
+		let response: Response;
+		try {
+			response = await this.get(`${this.jobPath(projectFullName)}/indexing/logText/progressiveText`, { start: "0" });
+		} catch (error) {
+			// Never scanned yet
+			if (error instanceof HttpError && error.status === 404) return { running: false };
+			throw error;
+		}
+
+		const log = await response.text();
+		const running = response.headers.get("X-More-Data") === "true";
+		const started = log.match(/^\[([^\]]+)\] Starting branch indexing/m)?.[1];
+		const startedAt = started ? Date.parse(started) : NaN;
+
+		return {
+			running,
+			result: running ? undefined : log.match(/^Finished: (\w+)/m)?.[1],
+			startedAt: Number.isNaN(startedAt) ? undefined : startedAt,
+			duration: log.match(/Indexing took (.+?)\s*$/m)?.[1],
+		};
+	}
+
+	/**
+	 * Parameter definitions of a job ("This project is parameterized"). Empty if the job has none.
+	 */
+	public async getJobParameterDefinitions(fullName: string): Promise<JenkinsParameterDefinition[]> {
+		interface Response {
+			property?: Array<{
+				parameterDefinitions?: Array<{
+					type: string;
+					name: string;
+					description?: string;
+					choices?: string[];
+					defaultParameterValue?: { value?: string | boolean };
+				}>;
+			}>;
+		}
+
+		const response = await this.getJson<Response>(`${this.jobPath(fullName)}/api/json`, {
+			tree: "property[parameterDefinitions[type,name,description,choices,defaultParameterValue[value]]]",
+		});
+
+		return (response.property ?? [])
+			.flatMap((p) => p.parameterDefinitions ?? [])
+			.map((d) => ({
+				type: d.type,
+				name: d.name,
+				description: d.description || undefined,
+				choices: d.choices,
+				defaultValue: d.defaultParameterValue?.value,
+			}));
+	}
+
+	/**
+	 * Starts a new build. With parameters, "buildWithParameters" is used.
+	 * The build is queued immediately (no quiet period).
+	 */
+	public async startBuild(fullName: string, parameters?: JenkinsParameterValues): Promise<void> {
+		const hasParameters = parameters && Object.keys(parameters).length > 0;
+		const form = new URLSearchParams({ delay: "0sec" });
+
+		for (const [name, value] of Object.entries(parameters ?? {})) {
+			form.append(name, String(value));
+		}
+
+		await this.post(`${this.jobPath(fullName)}/${hasParameters ? "buildWithParameters" : "build"}`, { body: { form } });
+	}
+
+	/**
+	 * Input steps the build is currently waiting for (empty if none).
+	 */
+	public async getPendingInputs(build: JenkinsBuild): Promise<JenkinsPendingInput[]> {
+		interface Response {
+			id: string;
+			message: string;
+			proceedText: string;
+			abortUrl: string;
+			inputs?: Array<{
+				type: string;
+				name: string;
+				description?: string;
+				definition?: { defaultVal?: string | boolean; choices?: string[] };
+			}>;
+		}
+
+		let response: globalThis.Response;
+		try {
+			response = await this.get(new URL("wfapi/pendingInputActions", build.url).toString());
+		} catch (error) {
+			// Only pipelines have input steps; other job types (e.g. freestyle) have no such endpoint
+			if (error instanceof HttpError && error.status === 404) return [];
+			throw error;
+		}
+		const inputs = (await response.json()) as Response[];
+
+		return inputs.map((input) => ({
+			id: input.id,
+			message: input.message,
+			proceedText: input.proceedText || "Proceed",
+			inputUrl: input.abortUrl.replace(/abort$/, ""),
+			parameters: (input.inputs ?? []).map((p) => ({
+				type: p.type,
+				name: p.name,
+				description: p.description || undefined,
+				defaultValue: p.definition?.defaultVal,
+				choices: p.definition?.choices,
+			})),
+		}));
+	}
+
+	/**
+	 * Submits an input step with the given values and lets the pipeline proceed.
+	 */
+	public async submitInput(input: JenkinsPendingInput, values: JenkinsParameterValues): Promise<void> {
+		const json = {
+			parameter: input.parameters.map((p) => ({ name: p.name, value: values[p.name] })),
+		};
+		const form = new URLSearchParams({ json: JSON.stringify(json), proceed: input.proceedText });
+
+		await this.post(`${input.inputUrl}submit`, { body: { form } });
+	}
+
+	/**
+	 * Aborts an input step, which aborts the build.
+	 */
+	public async abortInput(input: JenkinsPendingInput): Promise<void> {
+		await this.post(`${input.inputUrl}abort`);
+	}
+
+	/**
+	 * Loads the full details of a single build (causes, SCM revisions, changes, artifacts, ...).
+	 */
+	public async getBuildDetails(build: JenkinsBuild): Promise<JenkinsBuildDetails> {
+		const url = new URL("api/json", build.url).toString();
+
+		return this.getJson<JenkinsBuildDetails>(url);
+	}
+
+	/**
+	 * Fetches the build console log progressively, starting at the given byte offset.
+	 */
+	public async getBuildConsoleOutput(
+		build: JenkinsBuild,
+		start: number = 0
+	): Promise<ConsoleOutputChunk> {
+		const logUrl = new URL("logText/progressiveText", build.url).toString();
+		const response = await this.get(logUrl, { start: start.toString() });
+		const text = await response.text();
+		const sizeHeader = response.headers.get("X-Text-Size");
+		const size = sizeHeader ? parseInt(sizeHeader, 10) : start + text.length;
+		const moreData = response.headers.get("X-More-Data") === "true";
+
+		// Jenkins embeds hidden console notes (ESC[8mha:////<base64>ESC[0m), e.g. for links; drop them
+		return { text: text.replace(/\x1b\[8mha:\/\/\/\/[^\x1b]*\x1b\[0m/g, ""), size, moreData };
+	}
+
+	/**
+	 * Streams the console log of a build: calls onData for every new chunk and keeps
+	 * polling as long as Jenkins reports more data. Returns a function to stop polling.
+	 */
+	public streamBuildConsoleOutput(
+		build: JenkinsBuild,
+		onData: (chunk: string) => void,
+		options: {
+			intervalMs?: number;
+			onDone?: () => void;
+			onError?: (error: unknown) => void;
+		} = {}
+	): () => void {
+		const { intervalMs = 2000, onDone, onError } = options;
+		let start = 0;
+		let stopped = false;
+		let timer: ReturnType<typeof setTimeout> | undefined;
+
+		const poll = async () => {
+			if (stopped) return;
+
+			try {
+				const { text, size, moreData } = await this.getBuildConsoleOutput(build, start);
+
+				if (stopped) return;
+				if (text) onData(text);
+				start = size;
+
+				if (moreData) {
+					timer = setTimeout(poll, intervalMs);
+				} else {
+					stopped = true;
+					onDone?.();
+				}
+			} catch (error) {
+				stopped = true;
+				onError?.(error);
+			}
 		};
 
-		switch (type) {
-			case "folder":
-			case "organization-folder":
-				return {
-					...base,
-					type,
-					jobs: this.mapItems(item.jobs || [], options),
-				} as JenkinsFolder | JenkinsOrganizationFolder;
+		poll();
 
-			case "multibranch":
-				return {
-					...base,
-					type,
-					jobs: this.mapItems(item.jobs || [], options),
-				} as JenkinsMultiBranchPipeline;
-
-			case "matrix-project":
-				return {
-					...base,
-					type,
-					axes:
-						item.axes?.map((axis) => ({
-							name: axis.name,
-							values: axis.values || [],
-						})) || [],
-				} as JenkinsMatrixProject;
-
-			default:
-				// Handle regular jobs (freestyle, pipeline, workflow)
-				const job: JenkinsJob = {
-					...base,
-					type: type as JenkinsJob["type"],
-					buildable: item.buildable || false,
-					inQueue: item.inQueue || false,
-					healthReport: item.healthReport || [],
-					builds: [],
-				};
-
-				// Add last build if requested and available
-				if (options.fetchBuilds && item.lastBuild) {
-					job.lastBuild = {
-						id: item.lastBuild.id,
-						number: item.lastBuild.number,
-						url: item.lastBuild.url,
-						result: item.lastBuild.result as JenkinsBuild["result"],
-						building: item.lastBuild.building || false,
-						timestamp: item.lastBuild.timestamp,
-						duration: item.lastBuild.duration,
-						estimatedDuration: item.lastBuild.estimatedDuration,
-					};
-				}
-
-				return job;
-		}
+		return () => {
+			stopped = true;
+			clearTimeout(timer);
+		};
 	}
+}
 
-	/**
-	 * Get all nested projects, folders and configurations as a flat list
-	 */
-	public async getAllItemsFlat(
-		options: FetchOptions = {}
-	): Promise<JenkinsItem[]> {
-		const hierarchicalItems = await this.getAllItems(options);
-		return this.flattenItems(hierarchicalItems);
-	}
-
-	/**
-	 * Helper to flatten the hierarchical structure into a flat list
-	 */
-	private flattenItems(items: JenkinsItem[]): JenkinsItem[] {
-		return items.reduce<JenkinsItem[]>((acc, item) => {
-			acc.push(item);
-
-			// Recursively add children if this is a folder-like item
-			if ("jobs" in item && Array.isArray(item.jobs)) {
-				acc.push(...this.flattenItems(item.jobs));
-			}
-
-			return acc;
-		}, []);
-	}
-
-	/**
-	 * Create folder in Jenkins
-	 */
-	public async createFolder(
-		folderName: string,
-		parentPath: string = ""
-	): Promise<JenkinsFolder> {
-		const path = parentPath ? `${parentPath}/createItem` : "createItem";
-
-		const formData = new FormData();
-		formData.append("name", folderName);
-		formData.append("mode", "com.cloudbees.hudson.plugins.folder.Folder");
-
-		const url = new URL(path, this.credentials.baseUrl);
-		url.searchParams.append("name", folderName);
-
-		const response = await fetch(url.toString(), {
-			method: "POST",
-			headers: this.headers,
-			body: formData,
-		});
-
-		if (!response.ok) {
-			throw new Error(
-				`Failed to create folder: ${response.status} ${response.statusText}`
-			);
-		}
-
-		// Return the newly created folder
-		const folder = await this.getItemByPath(
-			parentPath ? `${parentPath}/${folderName}` : folderName
-		);
-
-		if (!folder || folder.type !== "folder") {
-			throw new Error(
-				"Created folder could not be retrieved or is not a folder"
-			);
-		}
-
-		return folder as JenkinsFolder;
-	}
-
-	/**
-	 * Get the full hierarchy as a tree structure for visualization
-	 */
-	public async getHierarchyTree(): Promise<TreeNode[]> {
-		const items = await this.getAllItems({ depth: 5 });
-		return this.transformToTree(items);
-	}
-
-	public async getJenkinsWorkflowJob(fullName: string): Promise<JenkinsJob> {
-		try {
-			const path =
-				"/job/" +
-				fullName.split("/").map(encodeURIComponent).join("/job/");
-
-			const res = await this.doGetRequest<JenkinsJob>(
-				`${path}/api/json`,
-				{
-					depth: "2",
-				}
-			);
-
-			return res;
-		} catch (error) {
-			const msg = (error as Error)?.message;
-
-			throw new Error(`Failed to load job ${fullName}: ${msg}`);
-		}
-	}
-
-	/**
-	 * Transform the hierarchical structure to a more visualization-friendly format
-	 */
-	private transformToTree(items: JenkinsItem[]): TreeNode[] {
-		return items.map((item) => {
-			const node: TreeNode = {
-				id: item.name,
-				name: item.displayName,
-				type: item.type,
-				url: item.url,
-			};
-
-			if ("jobs" in item && item.jobs && item.jobs.length > 0) {
-				node.children = this.transformToTree(item.jobs);
-			}
-
-			return node;
-		});
-	}
+/**
+ * Jenkins form validation answers with an HTML snippet: "<div/>" if fine,
+ * otherwise e.g. <div class="error">A job already exists ...</div>. Returns the message text.
+ */
+function formValidationError(html: string): string | null {
+	const doc = new DOMParser().parseFromString(html, "text/html");
+	const element = doc.querySelector(".error");
+	if (!element) return null;
+	// Messages may contain <br> for multi-line command output
+	element.querySelectorAll("br").forEach((br) => br.replaceWith("\n"));
+	return element.textContent?.trim() || "Invalid value";
 }

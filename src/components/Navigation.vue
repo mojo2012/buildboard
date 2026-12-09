@@ -1,135 +1,88 @@
 <script setup lang="ts">
 import type { JenkinsItem } from '#app/api/JenkinsApi.ts';
-import { onMounted, watch } from 'vue';
+import { pageKind } from '#app/api/itemTypes.ts';
+import BranchStatusIcon from '#app/components/BranchStatusIcon.vue';
+import { childrenOf, expandedItems, hasChildren } from '#app/composables/useItemTree.ts';
+import { highlightParts, useNavigationFilter } from '#app/composables/useNavigationFilter.ts';
+import { itemRoute, routeFullName } from '#app/routing/itemRoutes.ts';
+import { computed } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 
-type NavigationItem = JenkinsItem & {
-  isExpanded?: boolean;
-  isSelected?: boolean;
-}
-
-const router = useRouter()
-const route = useRoute()
-
-// Define the structure for a tree item, allowing for recursive nesting
-// interface TreeItem {
-//   [key: string]: any; // Allow any properties
-//   // We expect children to be an array of the same type, but TS needs help here
-//   // This will be dynamically accessed via childrenProperty prop
-// }
-
+/** One level of the navigation tree; renders itself recursively for expanded items */
 const props = defineProps<{
-  items: NavigationItem[]; // Array of root-level objects
-  displayProperty: string; // Property name to display for the node text
-  childrenProperty: string; // Property name that holds the array of child nodes
-}>()
+  items: JenkinsItem[];
+}>();
 
-// Use a Set to keep track of which items are expanded.
-// Storing the actual item object reference works well here.
-const showItem = (item: NavigationItem) => {
-  if (item?.type == "workflow-job") {
-    router.push({ name: 'branch', params: { branch: item.fullName } })
-  }
-};
+const router = useRouter();
+const route = useRoute();
 
-const expandItem = (item: NavigationItem) => {
-  item.isExpanded = !isExpanded(item);
-};
+// Filter from the sidebar (provided by App.vue); hides items outside the matching paths
+const filter = useNavigationFilter();
+const visibleItems = computed(() => filter ? props.items.filter(item => filter.isVisible(item)) : props.items);
 
-// Function to toggle the expanded state of an item
-function onToggleExpandButtonClick(item: NavigationItem) {
-  expandItem(item);
+const anySiblingHasChildren = computed(() => visibleItems.value.some(hasChildren));
+
+/** Resolved once per route change, not per item and render */
+const selectedFullName = computed(() => routeFullName(route));
+
+function labelParts(item: JenkinsItem) {
+  return highlightParts(item.displayName, filter?.terms.value ?? []);
 }
 
-function onTreeLabelClick(item: NavigationItem) {
-  showItem(item);
-  expandItem(item);
+const isExpanded = (item: JenkinsItem) => expandedItems.has(item.fullName);
+const isSelected = (item: JenkinsItem) => item.fullName === selectedFullName.value;
+
+function toggle(item: JenkinsItem) {
+  if (isExpanded(item)) expandedItems.delete(item.fullName);
+  else expandedItems.add(item.fullName);
 }
 
-// Function to check if an item is currently expanded
-const isExpanded = (item: NavigationItem): boolean => {
-  return item.isExpanded ?? false;
-}
-
-const isSelected = (item: NavigationItem): boolean => {
-  return item.fullName == route.params.branch;
-}
-
-// Helper computed property to check if an item has children
-// Using computed avoids recalculating this in the template repeatedly
-function hasChildren(item: NavigationItem): boolean {
-  const children = item[props.childrenProperty];
-  return Array.isArray(children) && children.length > 0;
-}
-
-// Try expanding when both route param and items are available
-function expandItemsToMatchRoute() {
-  const branch = route.params.branch as string;
-  const items = props.items;
-
-  if (branch && items.length > 0) {
-    const parts = branch.split('/');
-    let currentLevel = items;
-
-    for (const part of parts) {
-      const found = currentLevel.find(i => i.name === part);
-      if (found) {
-        expandItem(found);
-        currentLevel = found[props.childrenProperty] || [];
-      } else {
-        break
-      }
-    }
+function onLabelClick(item: JenkinsItem) {
+  // Clicking an item that isn't shown yet opens its page and expands it (never collapses);
+  // clicking it again, or an item without a page (folder), toggles it
+  if (!isSelected(item) && pageKind(item.type)) {
+    router.push(itemRoute(item.fullName));
+    expandedItems.add(item.fullName);
+  } else {
+    toggle(item);
   }
 }
-
-onMounted(() => {
-  // attempt once on mount
-  expandItemsToMatchRoute();
-});
-
-// Watch items prop. When the tree data has been loaded, attempt expand.
-watch(() => props.items.length, (newLength) => {
-  if (newLength > 0) {
-    expandItemsToMatchRoute();
-  }
-});
-
 </script>
 
 <template>
-  <ul class="tree-view-list">
-    <li v-for="(item, index) in items" :key="index" class="tree-view-item">
+  <ul class="tree-view-list" :class="{ 'leaves-only': !anySiblingHasChildren }">
+    <li v-for="item in visibleItems" :key="item.url ?? item.name" class="tree-view-item">
       <div class="item-content">
 
-        <button v-if="hasChildren(item)" @click="onToggleExpandButtonClick(item)" class="toggle-button" :aria-expanded="isExpanded(item)">
+        <button v-if="hasChildren(item)" @click="toggle(item)" class="toggle-button" :aria-expanded="isExpanded(item)">
           <img src="/icons/arrow-down.svg" class="arrow" :class="{'arrow-down': isExpanded(item), 'arrow-right': !isExpanded(item) }">
         </button>
 
-        <span v-else class="spacer"></span> <!-- Placeholder for alignment -->
+        <!-- Placeholder keeps icons aligned with siblings that have an expand arrow;
+             without such siblings (e.g. the branches of a project) the whole level is indented instead -->
+        <span v-else-if="anySiblingHasChildren" class="spacer"></span>
 
         <template v-if="item.type == 'workflow-job'">
-          <!-- <img :src="'../assets/icons/' + item.type + (item.success ? '-success' : '-fail') + '.svg'" width="16" height="16" /> -->
-          <img :src="'/icons/' + item.type + '.svg'" width="16" height="16" />
+          <BranchStatusIcon class="tree-icon" :name="item.name" :color="'color' in item ? item.color : undefined" />
         </template>
         <template v-else>
-          <img :src="'/icons/' + item.type + '.svg'" width="16" height="16" />
+          <img :src="`/icons/${item.type === 'other-job' ? 'pipeline' : item.type}.svg`" width="16" height="16" />
         </template>
 
-        <span class="item-text" :class="{'item-selected': isSelected(item)}" @click="onTreeLabelClick(item)" :title="item[displayProperty]">{{ item[displayProperty] }}</span>
-        <!-- <RouterLink class="item-text" to="/">Go to Home</RouterLink> -->
+        <span class="item-text" :class="{'item-selected': isSelected(item)}" @click="onLabelClick(item)" :title="item.displayName"><template v-for="(part, i) in labelParts(item)" :key="i"><mark v-if="part.match">{{ part.text }}</mark><template v-else>{{ part.text }}</template></template></span>
       </div>
 
       <!-- Recursive rendering: If item is expanded and has children, render another Navigation component -->
-      <Navigation v-if="hasChildren(item) && isExpanded(item)" :items="item[childrenProperty]" :display-property="displayProperty"
-                  :children-property="childrenProperty" class="nested-list" />
+      <Navigation v-if="hasChildren(item) && isExpanded(item)" :items="childrenOf(item)" class="nested-list" />
     </li>
   </ul>
 </template>
 
 <style scoped>
-ul {
-  padding-left: 5px !important;
+/* Column of the expand arrows and width of an icon (16px + 2 x 5px padding) */
+.tree-view-list {
+  --toggle-width: 25px;
+  --icon-box: 26px;
 }
 
 .arrow {
@@ -144,9 +97,20 @@ ul {
 
 .tree-view-list {
   list-style-type: none;
-  padding-left: 20px;
-  /* Indentation for nested lists */
+  padding-left: 5px;
   margin: 0;
+}
+
+/* A level with expandable items: indented by the arrow column, so a child's arrow
+   sits right below its parent's icon */
+.tree-view-list.nested-list {
+  padding-left: var(--toggle-width);
+}
+
+/* A level of leaves only (e.g. the branches of a project): the items start, icon included,
+   below the parent's label, so they are clearly told apart from leaf siblings of the parent */
+.tree-view-list.nested-list.leaves-only {
+  padding-left: calc(var(--toggle-width) + var(--icon-box) - 5px);
 }
 
 .tree-view-item {
@@ -159,14 +123,19 @@ ul {
   cursor: pointer;
 }
 
+/* Only the label may shrink; keep toggle, spacer and icons at fixed width */
+.item-content > :not(.item-text) {
+  flex-shrink: 0;
+}
+
 .toggle-button {
   background: none;
   border: none;
   font-family: monospace;
   font-size: 1em;
   padding: 0;
-  width: 25px;
-  /* Ensure consistent width for alignment */
+  width: var(--toggle-width);
+  flex-shrink: 0;
   text-align: center;
   outline: none;
 }
@@ -175,17 +144,22 @@ img {
   padding: 5px;
 }
 
+/* Same box as the <img> icons (16px + 5px padding) */
+.tree-icon {
+  padding: 5px;
+  box-sizing: content-box;
+}
+
 .spacer {
   display: inline-block;
-  width: 25px;
-  /* Match toggle button width */
+  /* Same width as the toggle button, so icons of leaves and parents line up */
+  width: var(--toggle-width);
   height: 1em;
-  /* Match approximate button height */
-  margin-right: 5px;
 }
 
 .item-text {
   flex-grow: 1;
+  min-width: 0;
   text-align: left;
   text-overflow: ellipsis;
   overflow: hidden;
@@ -196,7 +170,10 @@ img {
   }
 }
 
-.nested-list {
-  /* Inherits padding-left from .tree-view-list for further nesting */
+mark {
+  background: var(--primary-color-light);
+  color: inherit;
+  border-radius: 2px;
 }
+
 </style>

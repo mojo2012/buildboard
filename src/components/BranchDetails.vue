@@ -1,8 +1,9 @@
 <template>
   <div class="branch-details">
-    <ul class="build-list">
+    <ul class="build-list" :class="{ 'with-job': showJob }">
       <li class="build-header">
         <div class="build-expand"></div>
+        <div v-if="showJob" class="build-job">Project</div>
         <div class="build-number">#</div>
         <div class="build-result">Status</div>
         <div class="build-duration">Duration</div>
@@ -10,7 +11,7 @@
         <div class="build-start">Started</div>
         <div class="build-actions">Actions</div>
       </li>
-      <template v-for="build in builds" :key="build.id || -1">
+      <template v-for="build in builds" :key="build.url">
         <li v-if="build.id != null" class="build-row">
           <div class="build-expand">
             <button class="expand-btn" @click.prevent="toggleExpanded(build)">
@@ -22,13 +23,16 @@
               </svg>
             </button>
           </div>
+          <div v-if="showJob" class="build-job">
+            <!-- Long paths wrap between the segments, never inside a name -->
+            <RouterLink :to="itemRoute(jobOf(build))"><template v-for="(segment, i) in displaySegments(jobOf(build))" :key="i"><template v-if="i > 0"> › </template><span class="job-segment">{{ segment }}</span></template></RouterLink>
+          </div>
           <div class="build-number">
             <a :href="build.url" target="_blank" rel="noopener">#{{ build.number }}</a>
           </div>
           <div class="build-result">
-            <span :class="['result-badge', resultClass(build.result, build.building)]">
-              {{ resultLabel(build.result, build.building) }}
-            </span>
+            <ResultBadge :result="build.result" :building="build.building" :waiting-for-input="isWaitingForInput(build)"
+                         :cancelling="isStopping(build)" />
           </div>
           <div class="build-duration">
             <span v-if="!build.building">{{ formatDuration(build.duration) }}</span>
@@ -37,19 +41,34 @@
             </span>
           </div>
           <div class="build-user">
-            <span>{{ build.actions?.find(a => a.causes)?.causes?.[0]?.userName || '—' }}</span>
+            <span>{{ startedBy(build) || '—' }}</span>
           </div>
           <div class="build-start">
             <span :title=" formatDateTime(build.timestamp)">{{ formatRelativeTime(build.timestamp) }}</span>
           </div>
           <div class="build-actions">
             <div class="action-buttons">
-              <button v-if="build.building" class="action-btn cancel-btn" @click.prevent="onCancelClicked(build)" title="Cancel build">
+              <template v-if="pendingActions.has(build.url)">
+                <span class="action-btn action-pending" :title="isStopping(build) ? 'Cancelling…' : 'Deleting…'">
+                  <Spinner :size="14" :aria-label="isStopping(build) ? 'Cancelling' : 'Deleting'" />
+                </span>
+                <button v-if="pendingActions.get(build.url)?.escalation === 'terminate'" type="button" class="force-btn"
+                        title="The build is still running: abort its running steps right away (post steps may be skipped)"
+                        @click="emit('forceStop', build, 'terminate')">
+                  Force stop
+                </button>
+                <button v-else-if="pendingActions.get(build.url)?.escalation === 'kill'" type="button" class="force-btn"
+                        title="The build is still running: end it immediately, without any cleanup"
+                        @click="confirmKill(build)">
+                  Kill
+                </button>
+              </template>
+              <button v-else-if="build.building" class="action-btn cancel-btn" @click.prevent="emit('cancel', build)" title="Cancel build">
                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="16" height="16">
                   <path d="M4 4 L12 12 M12 4 L4 12" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
                 </svg>
               </button>
-              <button v-if="!build.building" class="action-btn cancel-btn" @click.prevent="onDeleteClicked(build)" title="Delete build">
+              <button v-else class="action-btn cancel-btn" @click.prevent="emit('delete', build)" title="Delete build">
                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="16" height="16">
                   <path d="M2 4h12M6 4V2h4v2m-5 0v10a1 1 0 001 1h4a1 1 0 001-1V4H5z" stroke="currentColor" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
                 </svg>
@@ -58,7 +77,17 @@
           </div>
         </li>
         <li v-if="isExpanded(build)" class="build-log-row">
-          <pre class="build-log-placeholder">Loading console log...</pre>
+          <Tabs :tabs="buildTabs" v-model="activeTabs[build.url]">
+            <template #details>
+              <BuildInfo :build="build" />
+            </template>
+            <template #console>
+              <BuildConsoleOutput :build="build" />
+            </template>
+            <template #parameters>
+              <BuildParameters :build="build" @input-handled="emit('inputHandled', build)" />
+            </template>
+          </Tabs>
         </li>
       </template>
     </ul>
@@ -66,124 +95,92 @@
 </template>
 
 <script setup lang="ts">
-import type { JenkinsBuild, JenkinsJob } from '#app/api/JenkinsApi.ts';
-import { ref, type Ref } from 'vue';
+import type { JenkinsBuild } from '#app/api/JenkinsApi.ts';
+import BuildConsoleOutput from '#app/components/BuildConsoleOutput.vue';
+import BuildInfo from '#app/components/BuildInfo.vue';
+import BuildParameters from '#app/components/BuildParameters.vue';
+import ResultBadge from '#app/components/ResultBadge.vue';
+import Spinner from '#app/components/Spinner.vue';
+import Tabs, { type TabDefinition } from '#app/components/Tabs.vue';
+import { isStopAction, isWaitingForInput, startedBy, type PendingBuildAction } from '#app/utils/builds.ts';
+import { formatDateTime, formatDuration, formatRelativeTime } from '#app/utils/format.ts';
+import { itemRoute } from '#app/routing/itemRoutes.ts';
+import { displaySegments, fullNameFromUrl } from '#app/utils/itemNames.ts';
+import { reactive, watch } from 'vue';
+import { RouterLink } from 'vue-router';
 
 interface Props {
-  branch: JenkinsJob
+  /** Builds of the current page */
+  builds: JenkinsBuild[]
+  /** Actions in progress, by build URL (cancel: until the build has stopped) */
+  pendingActions: ReadonlyMap<string, PendingBuildAction>
+  /** Shows the job of each build (lists across jobs, e.g. the start page) */
+  showJob?: boolean
 }
 
 const props = defineProps<Props>()
 
-const emits = defineEmits<{
-  // onCancelBuild: JenkinsJob;
-  (e: 'onCancelBuild', build: JenkinsBuild): void,
-  (e: 'onDeleteClicked', build: JenkinsBuild): void,
+const emit = defineEmits<{
+  (e: 'cancel', build: JenkinsBuild): void,
+  /** Harder stop of a build that didn't react to cancel */
+  (e: 'forceStop', build: JenkinsBuild, mode: 'terminate' | 'kill'): void,
+  (e: 'delete', build: JenkinsBuild): void,
+  /** An input of the build was submitted or aborted */
+  (e: 'inputHandled', build: JenkinsBuild): void,
 }>();
 
-const builds: Ref<Array<JenkinsBuild>> = ref([]);
+/** A stop (cancel, force stop, kill) was requested and the build hasn't ended yet */
+const isStopping = (build: JenkinsBuild): boolean => {
+  const pending = props.pendingActions.get(build.url);
+  return !!pending && isStopAction(pending.action);
+}
 
-builds.value = props.branch.builds;
+function confirmKill(build: JenkinsBuild) {
+  if (confirm(`Kill build #${build.number}? It ends immediately, without cleanup (e.g. workspaces, locks, containers may be left behind).`)) {
+    emit('forceStop', build, 'kill');
+  }
+}
+
+/** Full name of the build's job, from its URL (…/job/Build/job/app/job/main/12/) */
+const jobOf = (build: JenkinsBuild): string => fullNameFromUrl(build.url);
+
+const buildTabs: TabDefinition[] = [
+  { id: 'details', label: 'Details' },
+  { id: 'console', label: 'Console Output' },
+  { id: 'parameters', label: 'Parameters' },
+];
+
+// UI state is kept by build URL, so it survives when the list is refreshed with new build objects
+const expandedBuilds = reactive(new Set<string>());
+const activeTabs = reactive<Record<string, string>>({});
+const autoOpenedBuilds = new Set<string>();
+
+const expand = (build: JenkinsBuild, tab: string) => {
+  activeTabs[build.url] = tab;
+  expandedBuilds.add(build.url);
+}
 
 const toggleExpanded = (build: JenkinsBuild) => {
-  build.expanded = !build.expanded;
+  if (expandedBuilds.has(build.url)) {
+    expandedBuilds.delete(build.url);
+  } else {
+    expand(build, isWaitingForInput(build) ? 'parameters' : 'details');
+  }
 }
 
 const isExpanded = (build: JenkinsBuild): boolean => {
-  return build.expanded ?? false;
+  return expandedBuilds.has(build.url);
 }
 
-/**
- * Format duration in ms to h:mm:ss h, mm:ss min or 0:ss min
- */
-function formatDuration(ms: number): string {
-  const totalSeconds = Math.floor(ms / 1000);
-  const hours = Math.floor(totalSeconds / 3600);
-  const minutes = Math.floor((totalSeconds % 3600) / 60);
-  const seconds = totalSeconds % 60;
-
-  if (hours >= 1) {
-    return `${hours}:${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')} h`;
+// A build waiting for input opens its input form once, so nobody has to search for it
+watch(() => props.builds, (builds) => {
+  for (const build of builds) {
+    if (isWaitingForInput(build) && !autoOpenedBuilds.has(build.url)) {
+      autoOpenedBuilds.add(build.url);
+      expand(build, 'parameters');
+    }
   }
-
-  if (minutes < 1) {
-    return `0:${String(seconds).padStart(2, '0')} min`;
-  }
-
-  return `${minutes}:${String(seconds).padStart(2, '0')} min`;
-}
-
-/**
- * Format relative time (e.g., "vor 2 h", "vor 3 min")
- */
-function formatRelativeTime(timestamp: number): string {
-  const now = Date.now()
-  const diff = now - timestamp
-  const seconds = Math.floor(diff / 1000)
-  if (seconds < 60) return `${seconds} s ago`
-  const minutes = Math.floor(seconds / 60)
-  if (minutes < 60) return `${minutes} min ago`
-  const hours = Math.floor(minutes / 60)
-  if (hours < 24) return `${hours} h ago`
-  const days = Math.floor(hours / 24)
-
-  return `${days} d ago`
-}
-
-/**
- * Progress percent for running build
- */
-function progressPercent(build: JenkinsBuild): number {
-  if (!build.building || !build.estimatedDuration) return 0
-  // Clamp between 5% and 99% for running builds
-  const percent = Math.min(99, Math.max(5, Math.round((build.duration / build.estimatedDuration) * 100)))
-  return percent
-}
-
-/**
- * Build result class for color indicator
- */
-function resultClass(result?: JenkinsBuild['result'], building?: boolean): string {
-  if (building) return 'result-building'
-  switch (result) {
-    case 'SUCCESS': return 'result-success'
-    case 'FAILURE': return 'result-failure'
-    case 'UNSTABLE': return 'result-unstable'
-    case 'ABORTED': return 'result-aborted'
-    case 'NOT_BUILT': return 'result-notbuilt'
-    default: return 'result-unknown'
-  }
-}
-
-/**
- * Build result label
- */
-function resultLabel(result?: JenkinsBuild['result'], building?: boolean): string {
-  if (building) return 'IN PROGRESS'
-  return result ?? 'UNKNOWN'
-}
-
-/**
- * Format timestamp to human-readable date and time (e.g. 2025-10-27 08:45)
- */
-function formatDateTime(timestamp: number): string {
-  const date = new Date(timestamp)
-  const yyyy = date.getFullYear()
-  const mm = String(date.getMonth() + 1).padStart(2, '0')
-  const dd = String(date.getDate()).padStart(2, '0')
-  const hh = String(date.getHours()).padStart(2, '0')
-  const min = String(date.getMinutes()).padStart(2, '0')
-
-  return `${yyyy}-${mm}-${dd} ${hh}:${min}`
-}
-
-const onCancelClicked = (build: JenkinsBuild) => {
-  emits("onCancelBuild", build);
-}
-
-const onDeleteClicked = (build: JenkinsBuild) => {
-  emits("onDeleteClicked", build);
-}
+}, { immediate: true })
 </script>
 
 <style scoped>
@@ -196,19 +193,16 @@ const onDeleteClicked = (build: JenkinsBuild) => {
   list-style: none;
   margin: 0;
   padding: 0;
-
-  /* display: grid;
-  grid-template-columns: 4em 9em 7em 10em 1fr; */
+  --build-columns: 2.5em 4em 9em 7em 10em 0.5fr 1.5fr;
 }
 
+.build-list.with-job {
+  --build-columns: 2.5em minmax(10em, 1fr) 4em 9em 7em 9em 6.5em 7em;
+}
 
 .build-header {
   font-weight: 600;
   color: #333;
-  display: grid;
-  grid-template-columns: 2.5em 4em 9em 7em 10em 0.5fr 1.5fr;
-  align-items: center;
-  column-gap: 1rem;
 }
 
 .build-row {
@@ -220,7 +214,7 @@ const onDeleteClicked = (build: JenkinsBuild) => {
   display: grid;
   padding: 0.5rem 0;
   border-bottom: 1px solid #ccc;
-  grid-template-columns: 2.5em 4em 9em 7em 10em 0.5fr 1.5fr;
+  grid-template-columns: var(--build-columns);
   align-items: center;
   column-gap: 1rem;
 }
@@ -244,7 +238,26 @@ const onDeleteClicked = (build: JenkinsBuild) => {
 }
 
 .expand-btn:hover {
-  color: #1976d2;
+  color: var(--color-link);
+}
+
+.build-job {
+  min-width: 0;
+  line-height: 1.3;
+}
+
+.job-segment {
+  white-space: nowrap;
+}
+
+.build-job a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.build-job a:hover {
+  color: var(--color-link);
+  text-decoration: underline;
 }
 
 .build-number {
@@ -254,7 +267,7 @@ const onDeleteClicked = (build: JenkinsBuild) => {
 }
 
 .build-number a {
-  color: #1976d2;
+  color: var(--color-link);
   text-decoration: none;
 }
 
@@ -264,61 +277,6 @@ const onDeleteClicked = (build: JenkinsBuild) => {
 
 .build-result {
   text-align: left;
-}
-
-.result-badge {
-  display: inline-flex;
-  justify-content: center;
-  align-items: center;
-  padding: 0.1em 0.9em;
-  border-radius: 1em;
-  font-size: 0.95em;
-  font-weight: 600;
-  letter-spacing: 0.02em;
-  text-align: center;
-  min-width: 7em;
-}
-
-.result-success {
-  background: #e6f4ea;
-  color: #1b5e20;
-  border: 1px solid #b7dfc8;
-}
-
-.result-failure {
-  background: #fde5e5;
-  color: #c62828;
-  border: 1px solid #f6bcbc;
-}
-
-.result-unstable {
-  background: #fff8e1;
-  color: #bfa300;
-  border: 1px solid #ffe082;
-}
-
-.result-aborted {
-  background: #f3e5f5;
-  color: #6a1b9a;
-  border: 1px solid #ce93d8;
-}
-
-.result-notbuilt,
-.result-unknown {
-  background: #ececec;
-  color: #757575;
-  border: 1px solid #cccccc;
-}
-
-
-/* Animated gradient effect for building result badge */
-.result-building {
-  background: linear-gradient(90deg, #e3f2fd 25%, #bbdefb 50%, #e3f2fd 75%);
-  background-size: 80px 100%;
-  color: #1976d2;
-  border: 1px solid #90caf9;
-  animation: progress-loop 1s linear infinite;
-  transition: none;
 }
 
 .build-duration {
@@ -347,16 +305,6 @@ const onDeleteClicked = (build: JenkinsBuild) => {
   text-align: left;
 }
 
-@keyframes progress-loop {
-  0% {
-    background-position: 0 0;
-  }
-
-  100% {
-    background-position: 80px 0;
-  }
-}
-
 .action-buttons {
   display: flex;
   gap: 0.5rem;
@@ -376,7 +324,27 @@ const onDeleteClicked = (build: JenkinsBuild) => {
 }
 
 .action-btn:hover {
-  color: #c62828;
+  color: var(--color-error);
+}
+
+.action-pending,
+.action-pending:hover {
+  cursor: default;
+  color: #6a1b9a;
+}
+
+.force-btn {
+  padding: 0.1rem 0.5rem;
+  border: 1px solid var(--color-error);
+  border-radius: 4px;
+  color: var(--color-error);
+  font-size: 0.8rem;
+  white-space: nowrap;
+}
+
+.force-btn:hover {
+  background: var(--color-error);
+  color: white;
 }
 
 .cancel-btn svg {
@@ -385,16 +353,8 @@ const onDeleteClicked = (build: JenkinsBuild) => {
 
 .build-log-row {
   background-color: #f9f9f9;
-  padding-left: 3.5rem;
+  padding: 0 1rem 0 3.5rem;
   border-bottom: 1px solid #ddd;
 }
 
-.build-log-placeholder {
-  margin: 0;
-  font-family: monospace, monospace;
-  font-size: 0.9rem;
-  color: #666;
-  white-space: pre-wrap;
-  padding: 0.5rem 0;
-}
 </style>
