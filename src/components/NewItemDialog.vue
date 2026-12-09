@@ -96,7 +96,7 @@ const credentialsError = ref<string | null>(null);
 const repositoryCredentials = computed(() => credentials.value.filter(isRepositoryCredential));
 
 /** Credentials used last, per kind of URL, as the default for the next project */
-const LAST_CREDENTIALS_KEY = 'jenkins-vue.newItem.credentials';
+const LAST_CREDENTIALS_KEY = 'buildboard.newItem.credentials';
 const lastUsedCredentials = (ssh: boolean) => readStored<Record<string, string>>(LAST_CREDENTIALS_KEY, {})[ssh ? 'ssh' : 'https'];
 
 function rememberCredentials(ssh: boolean, id: string) {

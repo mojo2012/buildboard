@@ -171,8 +171,11 @@ header {
 
 .layout {
   display: flex;
-  height: calc(100vh - var(--header-height));
-  margin-top: var(--header-height);
+  /* Padding, not margin: a margin would collapse through #app into <body> and push the page
+     past the viewport (a second scrollbar) */
+  box-sizing: border-box;
+  height: 100vh;
+  padding-top: var(--header-height);
 }
 
 aside {

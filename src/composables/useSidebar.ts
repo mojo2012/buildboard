@@ -1,7 +1,7 @@
 import { readStored, writeStored } from "#app/utils/storage.ts";
 import { onMounted, onUnmounted, ref, watch } from "vue";
 
-const STORAGE_KEY = "jenkins-vue.sidebar";
+const STORAGE_KEY = "buildboard.sidebar";
 
 export const SIDEBAR_DEFAULT_WIDTH = 300;
 export const SIDEBAR_MIN_WIDTH = 200;

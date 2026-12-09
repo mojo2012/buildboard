@@ -11,7 +11,7 @@ export const IS_PLUGIN = import.meta.env.MODE === "plugin";
  * (Jenkins may run below a path). The plugin puts it into a meta tag of the page.
  */
 export const APP_BASE_PATH = IS_PLUGIN
-	? (document.querySelector<HTMLMetaElement>('meta[name="jenkins-vue-base"]')?.content ?? "/ui/")
+	? (document.querySelector<HTMLMetaElement>('meta[name="buildboard-base"]')?.content ?? "/ui/")
 	: import.meta.env.BASE_URL;
 
 /** URL of a file in public/, e.g. publicUrl("icons/folder.svg") */

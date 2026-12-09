@@ -1,4 +1,4 @@
-package io.jenkins.plugins.jenkinsvue;
+package io.jenkins.plugins.buildboard;
 
 import hudson.Extension;
 import hudson.model.RootAction;
@@ -22,12 +22,12 @@ import org.kohsuke.stapler.StaplerResponse2;
  * user's permissions.
  */
 @Extension
-public class JenkinsVueAction implements RootAction {
+public class BuildboardAction implements RootAction {
 
     static final String URL_NAME = "ui";
 
     /** Where the build puts the app in the plugin's classes (see pom.xml) */
-    private static final String APP_RESOURCES = "/jenkins-vue-app/";
+    private static final String APP_RESOURCES = "/buildboard-app/";
 
     private static final long ONE_YEAR_MS = TimeUnit.DAYS.toMillis(365);
     private static final long ONE_DAY_MS = TimeUnit.DAYS.toMillis(1);
@@ -35,12 +35,12 @@ public class JenkinsVueAction implements RootAction {
     @Override
     public String getIconFileName() {
         // Only for users who may see Jenkins; the app is useless (and refused) otherwise
-        return Jenkins.get().hasPermission(Jenkins.READ) ? "/plugin/jenkins-vue/images/jenkins-vue.svg" : null;
+        return Jenkins.get().hasPermission(Jenkins.READ) ? "/plugin/buildboard/images/buildboard.svg" : null;
     }
 
     @Override
     public String getDisplayName() {
-        return "Jenkins Vue";
+        return "Buildboard";
     }
 
     @Override
@@ -101,7 +101,7 @@ public class JenkinsVueAction implements RootAction {
 
         String base = escapeAttribute(req.getContextPath() + "/" + URL_NAME + "/");
         html = html.replace("=\"./", "=\"" + base);
-        html = html.replaceFirst("(?i)<head>", Matcher.quoteReplacement("<head>\n    <meta name=\"jenkins-vue-base\" content=\"" + base + "\" />"));
+        html = html.replaceFirst("(?i)<head>", Matcher.quoteReplacement("<head>\n    <meta name=\"buildboard-base\" content=\"" + base + "\" />"));
 
         rsp.setContentType("text/html;charset=UTF-8");
         // Always the current version after a plugin update (the files it references are versioned)

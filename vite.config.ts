@@ -11,7 +11,7 @@ export default defineConfig(({ mode }) => {
 			// Relative asset URLs: the plugin serves the app below any path (it sets <base href>)
 			base: "./",
 			// No .env values in the bundle: the credentials of the dev setup must not end up in the plugin
-			envPrefix: "JENKINS_VUE_PLUGIN_",
+			envPrefix: "BUILDBOARD_PLUGIN_",
 			build: {
 				outDir: "jenkins-plugin/target/frontend",
 				emptyOutDir: true,

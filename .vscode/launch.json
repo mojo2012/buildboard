@@ -5,29 +5,7 @@
 	"version": "0.2.0",
 	"configurations": [
 		{
-			"name": "Launch example",
-			"type": "node",
-			"request": "launch",
-			"runtimeExecutable": "npx",
-			"runtimeArgs": [
-				"tsx",
-				"${workspaceFolder}/src/example.ts",
-			],
-			"skipFiles": [
-				"<node_internals>/**"
-			],
-			"console": "internalConsole",
-			"outputCapture": "std",
-			"internalConsoleOptions": "openOnSessionStart",
-			"cwd": "${workspaceFolder}",
-			"outFiles": [
-				"${workspaceFolder}/**/*.js"
-			],
-			"sourceMaps": true,
-			"smartStep": true,
-			"showAsyncStacks": true,
-		},		{
-			"name": "Launch Vite App",
+			"name": "Launch",
 			"type": "chrome",
 			"request": "launch",
 			"url": "http://localhost:3000",

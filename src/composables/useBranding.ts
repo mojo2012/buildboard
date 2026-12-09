@@ -3,7 +3,7 @@ import { useJenkinsApi } from "#app/composables/useJenkinsApi.ts";
 import { readStored, writeStored } from "#app/utils/storage.ts";
 import { readonly, ref, watchEffect } from "vue";
 
-const STORAGE_KEY = "jenkins-vue.branding";
+const STORAGE_KEY = "buildboard.branding";
 
 const branding = ref<JenkinsBranding>(readStored(STORAGE_KEY, { name: "Jenkins" }));
 let loaded = false;
