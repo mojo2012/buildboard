@@ -1,5 +1,6 @@
 import { createRouter, createWebHistory, type RouteRecordRaw } from "vue-router";
 
+import { APP_BASE_PATH } from "#app/config/runtime.ts";
 import { toPathSegments } from "#app/routing/itemRoutes.ts";
 import HomeView from "#app/views/HomeView.vue";
 import ItemView from "#app/views/ItemView.vue";
@@ -14,7 +15,7 @@ const routes: RouteRecordRaw[] = [
 ];
 
 export const router = createRouter({
-	history: createWebHistory(),
+	history: createWebHistory(APP_BASE_PATH),
 	routes,
 });
 

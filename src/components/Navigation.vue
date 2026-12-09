@@ -3,7 +3,10 @@ import type { JenkinsItem } from '#app/api/JenkinsApi.ts';
 import { pageKind } from '#app/api/itemTypes.ts';
 import BranchStatusIcon from '#app/components/BranchStatusIcon.vue';
 import { childrenOf, expandedItems, hasChildren } from '#app/composables/useItemTree.ts';
+import { hasContextMenu, openItemContextMenu } from '#app/composables/useItemContextMenu.ts';
+import { acceptsNewItems, openNewItemDialogIn } from '#app/composables/useNewItemDialog.ts';
 import { highlightParts, useNavigationFilter } from '#app/composables/useNavigationFilter.ts';
+import { publicUrl } from '#app/config/runtime.ts';
 import { itemRoute, routeFullName } from '#app/routing/itemRoutes.ts';
 import { computed } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
@@ -37,6 +40,13 @@ function toggle(item: JenkinsItem) {
   else expandedItems.add(item.fullName);
 }
 
+/** Right-click: the app's menu for items that have one (folders), otherwise the browser's */
+function onContextMenu(item: JenkinsItem, event: MouseEvent) {
+  if (!hasContextMenu(item)) return;
+  event.preventDefault();
+  openItemContextMenu(item, event);
+}
+
 function onLabelClick(item: JenkinsItem) {
   // Clicking an item that isn't shown yet opens its page and expands it (never collapses);
   // clicking it again, or an item without a page (folder), toggles it
@@ -52,10 +62,10 @@ function onLabelClick(item: JenkinsItem) {
 <template>
   <ul class="tree-view-list" :class="{ 'leaves-only': !anySiblingHasChildren }">
     <li v-for="item in visibleItems" :key="item.url ?? item.name" class="tree-view-item">
-      <div class="item-content">
+      <div class="item-content" @contextmenu="onContextMenu(item, $event)">
 
         <button v-if="hasChildren(item)" @click="toggle(item)" class="toggle-button" :aria-expanded="isExpanded(item)">
-          <img src="/icons/arrow-down.svg" class="arrow" :class="{'arrow-down': isExpanded(item), 'arrow-right': !isExpanded(item) }">
+          <img :src="publicUrl('icons/arrow-down.svg')" class="arrow" :class="{'arrow-down': isExpanded(item), 'arrow-right': !isExpanded(item) }">
         </button>
 
         <!-- Placeholder keeps icons aligned with siblings that have an expand arrow;
@@ -66,10 +76,18 @@ function onLabelClick(item: JenkinsItem) {
           <BranchStatusIcon class="tree-icon" :name="item.name" :color="'color' in item ? item.color : undefined" />
         </template>
         <template v-else>
-          <img :src="`/icons/${item.type === 'other-job' ? 'pipeline' : item.type}.svg`" width="16" height="16" />
+          <img :src="publicUrl(`icons/${item.type === 'other-job' ? 'pipeline' : item.type}.svg`)" width="16" height="16" />
         </template>
 
         <span class="item-text" :class="{'item-selected': isSelected(item)}" @click="onLabelClick(item)" :title="item.displayName"><template v-for="(part, i) in labelParts(item)" :key="i"><mark v-if="part.match">{{ part.text }}</mark><template v-else>{{ part.text }}</template></template></span>
+
+        <!-- Shown on hover: new item in this folder (like its context menu) -->
+        <button v-if="acceptsNewItems(item)" type="button" class="item-add" title="New item in this folder"
+                :aria-label="`New item in ${item.displayName}`" @click.stop="openNewItemDialogIn(item)">
+          <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true">
+            <path d="M8 3v10M3 8h10" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+          </svg>
+        </button>
       </div>
 
       <!-- Recursive rendering: If item is expanded and has children, render another Navigation component -->
@@ -86,7 +104,9 @@ function onLabelClick(item: JenkinsItem) {
 }
 
 .arrow {
-  padding-bottom: 2px;
+  /* Centered in the arrow column by the toggle button (no padding, unlike the item icons) */
+  display: block;
+  padding: 0;
   height: 16px;
   width: 16px;
 }
@@ -118,9 +138,39 @@ function onLabelClick(item: JenkinsItem) {
 }
 
 .item-content {
+  position: relative;
   display: flex;
   align-items: center;
   cursor: pointer;
+}
+
+/* At the right end of the row, over the end of a long label; only while the row is hovered
+   (or the button has the keyboard focus) */
+.item-add {
+  position: absolute;
+  right: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  background: var(--primary-background-color-light);
+  box-shadow: -6px 0 6px var(--primary-background-color-light);
+  color: #666;
+  opacity: 0;
+}
+
+.item-content:hover .item-add,
+.item-add:focus-visible {
+  opacity: 1;
+}
+
+.item-add:hover {
+  background: var(--primary-color-light);
+  color: var(--color-text);
 }
 
 /* Only the label may shrink; keep toggle, spacer and icons at fixed width */
@@ -128,15 +178,17 @@ function onLabelClick(item: JenkinsItem) {
   flex-shrink: 0;
 }
 
+/* As high as the icons; centers the arrow both ways, independent of the text's line height */
 .toggle-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
   background: none;
   border: none;
-  font-family: monospace;
-  font-size: 1em;
   padding: 0;
   width: var(--toggle-width);
+  height: var(--icon-box);
   flex-shrink: 0;
-  text-align: center;
   outline: none;
 }
 

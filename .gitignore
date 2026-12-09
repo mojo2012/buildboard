@@ -22,3 +22,9 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Jenkins plugin: Maven output and the test Jenkins of `mvn hpi:run`
+jenkins-plugin/target
+jenkins-plugin/work
+
+.env

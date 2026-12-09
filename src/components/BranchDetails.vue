@@ -40,7 +40,7 @@
               <span class="build-duration-estimate">~ {{ formatDuration(build.duration > 0 ? build.duration : (build.estimatedDuration || 0)) }}</span>
             </span>
           </div>
-          <div class="build-user">
+          <div class="build-user" :title="startedBy(build) || undefined">
             <span>{{ startedBy(build) || '—' }}</span>
           </div>
           <div class="build-start">
@@ -189,20 +189,82 @@ watch(() => props.builds, (builds) => {
   padding: 0.5rem;
 }
 
+/*
+ * One grid for the whole list; header and build rows take its columns (subgrid), so columns can
+ * be as wide as their widest content and still line up. The user column too, up to a limit
+ * (longer names are cut). The project gets the rest; without it, the start time does (so it and
+ * the actions sit at the right end). Started and duration have a minimum width, so ticking
+ * times don't move the columns.
+ */
 .build-list {
   list-style: none;
   margin: 0;
   padding: 0;
-  --build-columns: 2.5em 4em 9em 7em 10em 0.5fr 1.5fr;
+  display: grid;
+  column-gap: 1rem;
+  /* expand | # | status | duration | user | started | actions */
+  grid-template-columns: 2.5em max-content minmax(7em, max-content) minmax(5em, max-content) fit-content(14em) minmax(5.5em, 1fr) max-content;
 }
 
 .build-list.with-job {
-  --build-columns: 2.5em minmax(10em, 1fr) 4em 9em 7em 9em 6.5em 7em;
+  /* expand | project | # | status | duration | user | started | actions */
+  grid-template-columns: 2.5em minmax(10em, 1fr) max-content minmax(7em, max-content) minmax(5em, max-content) fit-content(10em) minmax(5.5em, max-content) max-content;
+}
+
+/* Narrow lists drop columns instead of wrapping or overflowing: first the user, then the duration */
+.branch-details {
+  container-type: inline-size;
+}
+
+@container (max-width: 38em) {
+  .build-list:not(.with-job) {
+    grid-template-columns: 2.5em max-content minmax(7em, max-content) minmax(5em, max-content) minmax(5.5em, 1fr) max-content;
+  }
+
+  .build-list:not(.with-job) .build-user {
+    display: none;
+  }
+}
+
+@container (max-width: 32em) {
+  .build-list:not(.with-job) {
+    grid-template-columns: 2.5em max-content minmax(7em, max-content) minmax(5.5em, 1fr) max-content;
+  }
+
+  .build-list:not(.with-job) .build-duration {
+    display: none;
+  }
+}
+
+@container (max-width: 52em) {
+  .build-list.with-job {
+    grid-template-columns: 2.5em minmax(10em, 1fr) max-content minmax(7em, max-content) minmax(5em, max-content) minmax(5.5em, max-content) max-content;
+  }
+
+  .build-list.with-job .build-user {
+    display: none;
+  }
+}
+
+@container (max-width: 48em) {
+  .build-list.with-job {
+    grid-template-columns: 2.5em minmax(6em, 1fr) max-content minmax(7em, max-content) minmax(5.5em, max-content) max-content;
+  }
+
+  .build-list.with-job .build-duration {
+    display: none;
+  }
 }
 
 .build-header {
   font-weight: 600;
   color: #333;
+}
+
+/* Headings look alike, whatever the look of their column's cells */
+.build-header > div {
+  color: inherit;
+  font-size: 1rem;
 }
 
 .build-row {
@@ -212,11 +274,11 @@ watch(() => props.builds, (builds) => {
 .build-row,
 .build-header {
   display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
   padding: 0.5rem 0;
   border-bottom: 1px solid #ccc;
-  grid-template-columns: var(--build-columns);
   align-items: center;
-  column-gap: 1rem;
 }
 
 .build-expand {
@@ -289,24 +351,31 @@ watch(() => props.builds, (builds) => {
 
 .build-duration-estimate {}
 
+/* User and start time never wrap, so all rows keep the same height */
 .build-user {
+  min-width: 0;
   text-align: left;
   color: #444;
   font-size: 0.95em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .build-start {
   text-align: right;
   color: #555;
   font-size: 0.96em;
+  white-space: nowrap;
 }
 
 .build-actions {
-  text-align: left;
+  text-align: right;
 }
 
 .action-buttons {
   display: flex;
+  justify-content: flex-end;
   gap: 0.5rem;
   align-items: center;
 }
@@ -351,7 +420,10 @@ watch(() => props.builds, (builds) => {
   pointer-events: none;
 }
 
+/* The expanded build spans the whole width of the list's grid */
 .build-log-row {
+  grid-column: 1 / -1;
+  min-width: 0;
   background-color: #f9f9f9;
   padding: 0 1rem 0 3.5rem;
   border-bottom: 1px solid #ddd;

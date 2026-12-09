@@ -2,18 +2,36 @@ import vue from "@vitejs/plugin-vue";
 import { defineConfig } from "vite";
 
 // https://vite.dev/config/
-export default defineConfig({
-	plugins: [vue()],
-	server: {
-		port: 3000,
-		cors: false,
-		proxy: {
-			"/jenkins/": {
-				target: "https://jenkins.dev-07.efriends.energy/",
-				changeOrigin: true,
-				secure: false,
-				rewrite: (path) => path.replace(/^\/jenkins/, ""),
+export default defineConfig(({ mode }) => {
+	// `vite build --mode plugin`: the app for the Jenkins plugin (jenkins-plugin/), served by Jenkins
+	// itself and using the browser's Jenkins session
+	if (mode === "plugin") {
+		return {
+			plugins: [vue()],
+			// Relative asset URLs: the plugin serves the app below any path (it sets <base href>)
+			base: "./",
+			// No .env values in the bundle: the credentials of the dev setup must not end up in the plugin
+			envPrefix: "JENKINS_VUE_PLUGIN_",
+			build: {
+				outDir: "jenkins-plugin/target/frontend",
+				emptyOutDir: true,
+			},
+		};
+	}
+
+	return {
+		plugins: [vue()],
+		server: {
+			port: 3000,
+			cors: false,
+			proxy: {
+				"/jenkins/": {
+					target: "https://jenkins.dev-07.efriends.energy/",
+					changeOrigin: true,
+					secure: false,
+					rewrite: (path) => path.replace(/^\/jenkins/, ""),
+				},
 			},
 		},
-	},
+	};
 });

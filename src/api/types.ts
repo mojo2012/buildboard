@@ -6,9 +6,13 @@ import type { JenkinsItemType } from "#app/api/itemTypes.ts";
 export type { JenkinsItemType } from "#app/api/itemTypes.ts";
 
 export interface JenkinsConnection {
-	username: string;
-	apiToken: string;
+	/** URL the API is called at: Jenkins' root, or a proxy to it */
 	baseUrl: string;
+	/** Basic auth; without them, the browser's Jenkins session is used (app served by Jenkins) */
+	username?: string;
+	apiToken?: string;
+	/** Path of Jenkins' root in the URLs Jenkins returns (e.g. "/jenkins/"); default: the path of baseUrl */
+	jenkinsRootPath?: string;
 }
 
 export interface JenkinsItemBase {
@@ -155,6 +159,15 @@ export interface JenkinsScanStatus {
 	startedAt?: number;
 	/** Duration as written by Jenkins, e.g. "20 sec" */
 	duration?: string;
+	/** What the scan found per branch (by decoded name, e.g. "feature/x"); only once it finished */
+	branches?: Record<string, JenkinsBranchScanResult>;
+}
+
+export interface JenkinsBranchScanResult {
+	/** New commits since the last scan (or a new branch) */
+	changed: boolean;
+	/** Jenkins started a build for it (depends on the project's build strategies) */
+	buildScheduled: boolean;
 }
 
 export interface ConsoleOutputChunk {
@@ -173,4 +186,17 @@ export interface JenkinsUser {
 	email?: string;
 	/** Profile page in Jenkins, e.g. https://jenkins.example.com/user/admin */
 	url: string;
+}
+
+/** Logo, name and title of Jenkins' page header (e.g. set with the Customizable Header plugin) */
+export interface JenkinsBranding {
+	/** Image URL (also a data: URL for an inline SVG logo) */
+	logoUrl?: string;
+	/** e.g. "Jenkins" or the configured "eFriends" */
+	name: string;
+	/** Optional title next to it, e.g. "CI" */
+	title?: string;
+	/** Colors of Jenkins' header, if its theme sets them (CSS colors, e.g. "#ffcd1c") */
+	headerBackground?: string;
+	headerColor?: string;
 }

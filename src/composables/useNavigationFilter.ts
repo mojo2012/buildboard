@@ -1,5 +1,5 @@
 import type { JenkinsItem } from "#app/api/JenkinsApi.ts";
-import { childrenOf, expandedItems } from "#app/composables/useItemTree.ts";
+import { childrenOf, expandPathTo, expandedItems } from "#app/composables/useItemTree.ts";
 import { decodeName } from "#app/utils/itemNames.ts";
 import { computed, inject, provide, ref, watch, type ComputedRef, type InjectionKey, type Ref } from "vue";
 
@@ -33,8 +33,11 @@ interface SearchEntry {
  * finds "Build » efriendscube » develop") and at least one term in the item's own name.
  * Ancestors of matches stay visible and are expanded, so the full path is shown;
  * descendants of a match stay visible as well, so a matching folder can still be browsed.
+ *
+ * selected: full name of the item that is open; it stays expanded when the filter is cleared
+ * (e.g. it was found and opened with the filter).
  */
-export function provideNavigationFilter(items: Ref<JenkinsItem[]>): NavigationFilter {
+export function provideNavigationFilter(items: Ref<JenkinsItem[]>, selected: () => string | undefined): NavigationFilter {
 	const query = ref("");
 	const terms = computed(() => query.value.toLowerCase().split(/\s+/).filter(Boolean));
 	const isActive = computed(() => terms.value.length > 0);
@@ -77,7 +80,8 @@ export function provideNavigationFilter(items: Ref<JenkinsItem[]>): NavigationFi
 		return { visible, ancestorsOfMatches, matchCount };
 	});
 
-	// Expand the path to every match; restore the previous expansion when the filter is cleared
+	// Expand the path to every match; restore the previous expansion when the filter is cleared,
+	// plus the path to the item that is open, so the sidebar keeps showing it
 	let expansionBeforeFilter: string[] | null = null;
 
 	watch(result, ({ ancestorsOfMatches }) => {
@@ -88,6 +92,9 @@ export function provideNavigationFilter(items: Ref<JenkinsItem[]>): NavigationFi
 			expandedItems.clear();
 			expansionBeforeFilter.forEach((fullName) => expandedItems.add(fullName));
 			expansionBeforeFilter = null;
+
+			const fullName = selected();
+			if (fullName) expandPathTo(fullName);
 		}
 	});
 

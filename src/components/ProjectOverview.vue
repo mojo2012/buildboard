@@ -1,8 +1,10 @@
 <script setup lang="ts">
-import type { JenkinsBranchSummary, JenkinsItemBase, JenkinsScanStatus } from '#app/api/JenkinsApi.ts';
+import type { JenkinsBranchSummary, JenkinsBuild, JenkinsItemBase, JenkinsScanStatus } from '#app/api/JenkinsApi.ts';
 import BranchStatusIcon from '#app/components/BranchStatusIcon.vue';
 import ResultBadge from '#app/components/ResultBadge.vue';
 import Spinner from '#app/components/Spinner.vue';
+import Toolbar from '#app/components/toolbar/Toolbar.vue';
+import type { ToolbarAction } from '#app/components/toolbar/types.ts';
 import { notifyActivityChanged } from '#app/composables/useActivitySignal.ts';
 import { useJenkinsApi } from '#app/composables/useJenkinsApi.ts';
 import { usePolling } from '#app/composables/usePolling.ts';
@@ -93,6 +95,22 @@ async function startScan() {
   }
 }
 
+const actions = computed<ToolbarAction[]>(() => [
+  {
+    id: 'scan', label: scan.value?.running ? 'Scanning...' : 'Scan Multibranch Pipeline', icon: 'refresh', primary: true,
+    busy: scan.value?.running, disabled: scan.value?.running, onClick: startScan,
+  },
+  { id: 'refresh', label: 'Refresh', disabled: isRefreshing.value, onClick: refresh },
+  { id: 'jenkins', label: 'Open in Jenkins', href: props.project.url, end: true },
+]);
+
+/** The last scan is listed above the branches (as long as there is one) */
+const showScanRow = computed(() => !!(scan.value?.running || scan.value?.startedAt));
+
+function openScanLog() {
+  window.open(props.project.url + 'indexing/console', '_blank', 'noopener');
+}
+
 /** Builds without parameters start right away; otherwise the branch page with its start form opens */
 async function buildBranch(branch: JenkinsBranchSummary) {
   if (branch.hasParameters) {
@@ -127,28 +145,8 @@ onMounted(async () => {
 
 <template>
   <div class="project-overview">
-    <div class="toolbar">
-      <button type="button" class="btn btn-primary" :disabled="scan?.running" @click="startScan">
-        <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" :class="{ spinning: scan?.running }">
-          <path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 2.5v2.6h-2.6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
-        </svg>
-        {{ scan?.running ? 'Scanning...' : 'Scan Multibranch Pipeline' }}
-      </button>
-      <button type="button" class="btn" :disabled="isRefreshing" @click="refresh">Refresh</button>
-
-      <span class="scan-info">
-        <span v-if="scan?.running">Branch indexing is running</span>
-        <span v-else-if="scan?.startedAt">
-          Last scan
-          <span :title="formatDateTime(scan.startedAt)">{{ formatRelativeTime(scan.startedAt) }}</span><!--
-          --><template v-if="scan.duration"> · took {{ scan.duration }}</template><!--
-          --><template v-if="scan.result"> · <span :class="scan.result === 'SUCCESS' ? 'text-success' : 'text-error'">{{ scan.result }}</span></template>
-        </span>
-        <a :href="project.url + 'indexing/console'" target="_blank" rel="noopener">Scan log</a>
-      </span>
-
-      <span v-if="message" class="toolbar-message" :class="'text-' + message.type">{{ message.text }}</span>
-    </div>
+    <Toolbar :actions="actions" class="overview-toolbar" />
+    <div v-if="message" class="toolbar-message" :class="'text-' + message.type">{{ message.text }}</div>
 
     <div v-if="isLoading" class="view-loading"><Spinner /></div>
     <div v-else-if="error" class="overview-error">Failed to load branches: {{ error }}</div>
@@ -162,6 +160,32 @@ onMounted(async () => {
         <div>Duration</div>
         <div class="col-right">Started</div>
         <div>Actions</div>
+      </li>
+      <!-- The last branch indexing (scan of the repository), always on top -->
+      <li v-if="showScanRow && scan" class="branch-row scan-row" title="Branch indexing: open its log in Jenkins" @click="openScanLog">
+        <div class="branch-name">
+          <svg class="scan-icon" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" :class="{ spinning: scan.running }">
+            <path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 2.5v2.6h-2.6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+          <span>Branch indexing</span>
+        </div>
+        <div>
+          <ResultBadge :building="scan.running" :result="(scan.result as JenkinsBuild['result']) ?? null" :label="scan.running ? 'SCANNING' : undefined" />
+        </div>
+        <div class="scan-log">
+          <a :href="project.url + 'indexing/console'" target="_blank" rel="noopener" @click.stop>Log</a>
+        </div>
+        <div class="duration">{{ scan.running ? '' : scan.duration }}</div>
+        <div class="col-right started">
+          <span v-if="scan.startedAt" :title="formatDateTime(scan.startedAt)">{{ formatRelativeTime(scan.startedAt) }}</span>
+        </div>
+        <div class="actions">
+          <button type="button" class="action-btn" :disabled="scan.running" title="Scan now" @click.stop="startScan">
+            <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+              <path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 2.5v2.6h-2.6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </button>
+        </div>
       </li>
       <li v-for="branch in sortedBranches" :key="branch.name" class="branch-row" :class="{ disabled: !branch.buildable }"
           @click="openBranch(branch)">
@@ -206,46 +230,19 @@ onMounted(async () => {
   flex-direction: column;
 }
 
-.toolbar {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  flex-wrap: wrap;
+
+
+
+
+
+.overview-toolbar {
   padding-bottom: 0.75rem;
   border-bottom: 1px solid #ddd;
 }
 
-.scan-info {
-  margin-left: auto;
-  display: flex;
-  gap: 0.75rem;
-  align-items: center;
-  color: #666;
-  font-size: 0.9rem;
-}
-
-.scan-info a {
-  color: var(--color-link);
-  text-decoration: none;
-}
-
-.scan-info a:hover {
-  text-decoration: underline;
-}
-
-
 .toolbar-message {
-  flex-basis: 100%;
+  padding: 0.4rem 0;
   font-size: 0.9rem;
-}
-
-
-.spinning {
-  animation: spin 1s linear infinite;
-}
-
-@keyframes spin {
-  to { transform: rotate(360deg); }
 }
 
 .branch-list {
@@ -279,6 +276,25 @@ onMounted(async () => {
 
 .branch-row.disabled {
   color: #999;
+}
+
+/* The scan: told apart from the branches by its tinted background and the italic label */
+.scan-row {
+  background: #f6f6f6;
+  color: #555;
+}
+
+.scan-row .branch-name span {
+  font-style: italic;
+}
+
+.scan-icon {
+  flex-shrink: 0;
+  color: #777;
+}
+
+.scan-log a {
+  font-size: 0.9rem;
 }
 
 .branch-name {

@@ -203,8 +203,9 @@ function consoleUrl(item: JenkinsRunningItem): string {
   padding: 0 0.25rem;
   box-sizing: border-box;
   border-radius: 0.5rem;
-  background: #222;
-  color: white;
+  /* Inverted header colors */
+  background: var(--header-text-color);
+  color: var(--primary-color);
   /* Separates the badge from the icon underneath */
   box-shadow: 0 0 0 2px var(--primary-color);
   font-size: 0.7rem;

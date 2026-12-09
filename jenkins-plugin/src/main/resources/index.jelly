@@ -1,0 +1,5 @@
+<?jelly escape-by-default='true'?>
+<div>
+  Alternative user interface for Jenkins: folders, projects and branches as a tree, builds, console
+  output and pipeline inputs. Opens at <code>/ui/</code> and from the "Jenkins Vue" link in the side panel.
+</div>

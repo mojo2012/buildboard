@@ -1,10 +1,13 @@
 <script setup lang="ts">
 import { errorMessage } from '#app/utils/errors.ts';
 import type { JenkinsJob, JenkinsParameterDefinition, JenkinsParameterValues } from '#app/api/JenkinsApi.ts';
+import Toolbar from '#app/components/toolbar/Toolbar.vue';
+import type { ToolbarAction } from '#app/components/toolbar/types.ts';
 import ParameterForm, { defaultParameterValues } from '#app/components/params/ParameterForm.vue';
 import { notifyActivityChanged } from '#app/composables/useActivitySignal.ts';
+import { useChangeCheck, type ChangeCheckOutcome } from '#app/composables/useChangeCheck.ts';
 import { useJenkinsApi } from '#app/composables/useJenkinsApi.ts';
-import { onMounted, ref } from 'vue';
+import { computed, onMounted, ref, toRef } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 
 const props = defineProps<{
@@ -58,6 +61,49 @@ function onBuildClick() {
   }
 }
 
+// Branches of a multibranch project: check the repository for new commits (scan of the project)
+const changeCheck = useChangeCheck(toRef(props, 'job'), onChangeCheckDone);
+
+function checkForChanges() {
+  message.value = null;
+  changeCheck.check();
+}
+
+const CHANGE_CHECK_MESSAGES: Record<ChangeCheckOutcome['kind'], { type: 'success' | 'error'; text: string }> = {
+  'build-scheduled': { type: 'success', text: 'New commits found, build scheduled.' },
+  'changed-not-built': { type: 'success', text: 'New commits found; the project settings start no build for them.' },
+  unchanged: { type: 'success', text: 'No new commits.' },
+  finished: { type: 'success', text: 'Check finished.' },
+  failed: { type: 'error', text: 'Check for changes failed' },
+  timeout: { type: 'error', text: 'The check is taking long; see the scan log of the project in Jenkins.' },
+};
+
+function onChangeCheckDone(outcome: ChangeCheckOutcome) {
+  const { type, text } = CHANGE_CHECK_MESSAGES[outcome.kind];
+  message.value = { type, text: 'detail' in outcome && outcome.detail ? `${text}: ${outcome.detail}` : text };
+  // The build list waits for the new build to show up
+  if (outcome.kind === 'build-scheduled') emit('buildStarted');
+}
+
+const actions = computed<ToolbarAction[]>(() => [
+  {
+    id: 'build', label: parameters.value.length ? 'Build with parameters' : 'Build now', icon: 'play', primary: true,
+    disabled: isStarting.value || !props.job.buildable || !parametersLoaded.value,
+    title: props.job.buildable ? undefined : 'This job is disabled',
+    onClick: onBuildClick,
+  },
+  { id: 'refresh', label: 'Refresh', disabled: props.isRefreshing, onClick: () => emit('refresh') },
+  ...(changeCheck.project.value
+    ? [{
+        id: 'check', label: changeCheck.isChecking.value ? 'Checking...' : 'Check for changes', icon: 'refresh' as const,
+        busy: changeCheck.isChecking.value, disabled: changeCheck.isChecking.value,
+        title: 'Checks the repository for new commits and builds the branch if there are any (scans the whole project)',
+        onClick: checkForChanges,
+      }]
+    : []),
+  { id: 'jenkins', label: 'Open in Jenkins', href: props.job.url, end: true },
+]);
+
 async function start() {
   isStarting.value = true;
   message.value = null;
@@ -78,18 +124,8 @@ async function start() {
 
 <template>
   <div class="branch-toolbar">
-    <div class="toolbar-row">
-      <button type="button" class="btn btn-primary" :disabled="isStarting || !job.buildable || !parametersLoaded" @click="onBuildClick"
-              :title="job.buildable ? '' : 'This job is disabled'">
-        <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M4 2.5v11l9-5.5z" fill="currentColor" /></svg>
-        {{ parameters.length ? 'Build with parameters' : 'Build now' }}
-      </button>
-      <button type="button" class="btn" :disabled="isRefreshing" @click="emit('refresh')">Refresh</button>
-
-      <span v-if="message" class="toolbar-message" :class="'text-' + message.type">{{ message.text }}</span>
-
-      <a class="jenkins-link" :href="job.url" target="_blank" rel="noopener">Open in Jenkins</a>
-    </div>
+    <Toolbar :actions="actions" />
+    <div v-if="message" class="toolbar-message" :class="'text-' + message.type">{{ message.text }}</div>
 
     <form v-if="showStartForm" class="start-form" @submit.prevent="start">
       <ParameterForm v-model="values" :parameters="parameters" :disabled="isStarting" />
@@ -108,24 +144,8 @@ async function start() {
   text-align: left;
 }
 
-.toolbar-row {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-}
-
-.jenkins-link {
-  margin-left: auto;
-  color: var(--color-link);
-  text-decoration: none;
-}
-
-.jenkins-link:hover {
-  text-decoration: underline;
-}
-
 .toolbar-message {
-  margin-left: 0.5rem;
+  margin-top: 0.4rem;
   font-size: 0.9rem;
 }
 

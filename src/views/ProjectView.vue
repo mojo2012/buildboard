@@ -6,6 +6,7 @@ import XmlEditor from '#app/components/config/XmlEditor.vue';
 import ProjectOverview from '#app/components/ProjectOverview.vue';
 import Spinner from '#app/components/Spinner.vue';
 import Tabs, { type TabDefinition } from '#app/components/Tabs.vue';
+import ToolbarButton from '#app/components/toolbar/ToolbarButton.vue';
 import { useJenkinsApi } from '#app/composables/useJenkinsApi.ts';
 import { getConfigSchema } from '#app/config/index.ts';
 import { parseConfigXml, serializeConfigXml } from '#app/config/xml.ts';
@@ -163,11 +164,8 @@ watch(xml, () => {
 
     <div v-else-if="item" class="project-content">
       <header class="project-header">
-        <div>
-          <h2>{{ item.displayName }}</h2>
-          <p v-if="item.description" class="project-description">{{ item.description }}</p>
-        </div>
-        <a class="jenkins-link" :href="item.url" target="_blank" rel="noopener">Open in Jenkins</a>
+        <h2>{{ item.displayName }}</h2>
+        <p v-if="item.description" class="project-description">{{ item.description }}</p>
       </header>
 
       <Tabs :key="item.fullName" v-model="mainTab" :tabs="mainTabs" class="main-tabs">
@@ -177,7 +175,7 @@ watch(xml, () => {
 
         <template #configuration>
           <div class="config-actions">
-            <a :href="item.url + 'configure'" target="_blank" rel="noopener">Configure in Jenkins</a>
+            <ToolbarButton :action="{ id: 'configure', label: 'Configure in Jenkins', href: item.url + 'configure' }" />
             <button type="button" class="btn" :disabled="!isDirty || isSaving" @click="discard">Discard changes</button>
             <button type="button" class="btn btn-primary" :disabled="!isDirty || !isXmlValid || isSaving" @click="save">
               {{ isSaving ? 'Saving...' : 'Save' }}
@@ -212,10 +210,6 @@ watch(xml, () => {
 }
 
 .project-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 1rem;
   margin-bottom: 0.5rem;
 }
 
@@ -226,18 +220,6 @@ watch(xml, () => {
 .project-description {
   margin: 0;
   color: #666;
-}
-
-.jenkins-link,
-.config-actions a {
-  color: var(--color-link);
-  text-decoration: none;
-  white-space: nowrap;
-}
-
-.jenkins-link:hover,
-.config-actions a:hover {
-  text-decoration: underline;
 }
 
 .config-actions {

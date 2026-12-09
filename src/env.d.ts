@@ -1,3 +1,4 @@
+/** Connection of the dev server (.env.local); not set in the plugin build, which uses the Jenkins session */
 interface ImportMetaEnv {
 	readonly VITE_JENKINS_SERVER: string;
 	readonly VITE_JENKINS_USER: string;

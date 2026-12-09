@@ -121,7 +121,8 @@ function close() {
   width: 1.6rem;
   height: 1.6rem;
   border-radius: 50%;
-  background: #333;
+  /* Inverted header colors */
+  background: var(--header-text-color);
   color: var(--primary-color);
   font-size: 0.7rem;
   font-weight: 600;

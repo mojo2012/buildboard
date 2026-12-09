@@ -9,7 +9,9 @@ import { isContainerType, itemTypeOf } from "#app/api/itemTypes.ts";
 import { decodeName, displayPath, fullNameFromUrl } from "#app/utils/itemNames.ts";
 import type {
 	ConsoleOutputChunk,
+	JenkinsBranchScanResult,
 	JenkinsBranchSummary,
+	JenkinsBranding,
 	JenkinsBuild,
 	JenkinsBuildDetails,
 	JenkinsConnection,
@@ -64,14 +66,17 @@ interface RequestOptions {
 
 export class JenkinsApi {
 	private readonly baseUrl: string;
+	/** Path of Jenkins' root in absolute Jenkins URLs (e.g. build.url), see toApiPath */
+	private readonly jenkinsRootPath: string;
 	private readonly headers: Record<string, string>;
 	/** Crumb (CSRF protection) for POST requests; fetched once and reused */
 	private crumb: Promise<Record<string, string>> | null = null;
 
 	public constructor(connection: JenkinsConnection) {
 		this.baseUrl = connection.baseUrl;
+		this.jenkinsRootPath = connection.jenkinsRootPath ?? new URL(connection.baseUrl).pathname;
 		this.headers = {
-			Authorization: `Basic ${btoa(`${connection.username}:${connection.apiToken}`)}`,
+			...(connection.username && { Authorization: `Basic ${btoa(`${connection.username}:${connection.apiToken ?? ""}`)}` }),
 			Accept: "application/json",
 			// Messages and type names (e.g. of credentials) in English, like the UI
 			"Accept-Language": "en",
@@ -122,9 +127,7 @@ export class JenkinsApi {
 		{ params = {}, body }: RequestOptions,
 		extraHeaders: Record<string, string> = {}
 	): Promise<Response> {
-		// Absolute Jenkins URLs (e.g. build.url) are made relative to the configured base URL (the proxy)
-		const relative = /^https?:\/\//.test(path) ? new URL(path).pathname + new URL(path).search : path;
-		const url = new URL("." + relative, this.baseUrl);
+		const url = new URL("." + this.toApiPath(path), this.baseUrl);
 		Object.entries(params).forEach(([key, value]) => url.searchParams.append(key, value));
 
 		const headers = { ...this.headers, ...extraHeaders };
@@ -154,6 +157,23 @@ export class JenkinsApi {
 		throw new HttpError(response.status, response.headers.get("X-Error") ?? undefined);
 	}
 
+	/**
+	 * Absolute Jenkins URLs (e.g. build.url) are made relative to Jenkins' root, so they are
+	 * called through the configured base URL (e.g. the proxy). Paths are returned unchanged.
+	 */
+	private toApiPath(path: string): string {
+		if (!/^https?:\/\//.test(path)) return path;
+		const url = new URL(path);
+		const pathname = url.pathname.startsWith(this.jenkinsRootPath) ? "/" + url.pathname.slice(this.jenkinsRootPath.length) : url.pathname;
+		return pathname + url.search;
+	}
+
+	/** URL of a path on Jenkins (as Jenkins writes it, e.g. "/jenkins/static/x.svg") through the base URL */
+	private jenkinsPathUrl(path: string): string {
+		const absolute = new URL(path, new URL(this.jenkinsRootPath, window.location.origin)).toString();
+		return new URL("." + this.toApiPath(absolute), this.baseUrl).toString();
+	}
+
 	/** Converts a full name ("a/b/c") into a job path ("/job/a/job/b/job/c") */
 	private jobPath(fullName: string): string {
 		return "/job/" + fullName.split("/").map(encodeURIComponent).join("/job/");
@@ -162,6 +182,79 @@ export class JenkinsApi {
 	/** Path of a folder that can contain items; the Jenkins root for "" */
 	private containerPath(parentFullName: string): string {
 		return parentFullName ? this.jobPath(parentFullName) : "";
+	}
+
+	/** Jenkins' URL as configured in Jenkins, e.g. for links that go to Jenkins itself (not through a proxy) */
+	public async getRootUrl(): Promise<string> {
+		return (await this.getJson<{ url: string }>("/api/json", { tree: "url" })).url;
+	}
+
+	/* ----- Branding ----- */
+
+	/**
+	 * Logo, name and title as Jenkins shows them in its page header. Jenkins has no API for
+	 * them (they can be customized, e.g. with the Customizable Header plugin), so they are read
+	 * from a small Jenkins page. An inline SVG logo is returned as data: URL, so it is shown
+	 * as an image (no scripts or styles of it can run).
+	 */
+	public async getBranding(): Promise<JenkinsBranding> {
+		const response = await this.request("GET", "/api/", {}, { Accept: "text/html" });
+		const page = new DOMParser().parseFromString(await response.text(), "text/html");
+
+		const colors = await this.getHeaderColors(page);
+
+		const link = page.querySelector(".app-jenkins-logo, #jenkins-home-link");
+		if (!link) return { name: "Jenkins", ...colors };
+
+		const logo = link.querySelector("svg, img");
+		let logoUrl: string | undefined;
+		if (logo?.tagName.toLowerCase() === "svg") {
+			logo.setAttribute("xmlns", "http://www.w3.org/2000/svg");
+			// Parts drawn in "currentColor" take the header's text color, as in Jenkins
+			if (colors.headerColor) logo.setAttribute("color", colors.headerColor);
+			logoUrl = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(logo.outerHTML)}`;
+		} else if (logo?.getAttribute("src")) {
+			const src = logo.getAttribute("src")!;
+			// Paths on Jenkins (e.g. "/static/.../jenkins.svg") are loaded through the base URL (e.g. the proxy)
+			logoUrl = /^(https?|data):/.test(src) ? src : this.jenkinsPathUrl(src);
+		}
+
+		// The name without the logo's own texts (e.g. an SVG <title>)
+		link.querySelectorAll("svg, img").forEach((element) => element.remove());
+		const name = link.textContent?.replace(/\s+/g, " ").trim() || "Jenkins";
+		const title = page.querySelector(".custom-header__title")?.textContent?.trim() || undefined;
+
+		return { logoUrl, name, title, ...colors };
+	}
+
+	/**
+	 * Header colors of a Jenkins theme, from the stylesheets of a Jenkins page: the variables
+	 * --header-background and --header-color (set e.g. by the Customizable Header plugin in its
+	 * theme.css). Only stylesheets of Jenkins itself are read; values that aren't colors are ignored.
+	 */
+	private async getHeaderColors(page: Document): Promise<Pick<JenkinsBranding, "headerBackground" | "headerColor">> {
+		const sheets = [...page.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]')]
+			.map((link) => link.getAttribute("href") ?? "")
+			.filter((href) => /theme\.css(\?|$)/.test(href) && !/^(https?:)?\/\//.test(href));
+
+		const colors: Pick<JenkinsBranding, "headerBackground" | "headerColor"> = {};
+		const colorOf = (css: string, variable: string) => {
+			const value = css.match(new RegExp(`--${variable}:\\s*([^;}]+)`))?.[1].trim();
+			return value && CSS.supports("color", value) ? value : undefined;
+		};
+
+		for (const href of sheets) {
+			try {
+				// The href is a path as Jenkins writes it (incl. its context path)
+				const url = new URL(href, new URL(this.jenkinsRootPath, window.location.origin)).toString();
+				const css = await (await this.request("GET", url, {}, { Accept: "text/css" })).text();
+				colors.headerBackground ??= colorOf(css, "header-background");
+				colors.headerColor ??= colorOf(css, "header-color");
+			} catch {
+				// Without the theme the app's own colors stay
+			}
+		}
+		return colors;
 	}
 
 	/* ----- Items ----- */
@@ -485,7 +578,7 @@ export class JenkinsApi {
 	/**
 	 * Status of the last/current branch indexing. Jenkins has no JSON API for it,
 	 * so it is read from the indexing log: "X-More-Data" tells whether it is running,
-	 * the log contains start time, duration and result.
+	 * the log contains start time, duration, result and what was found per branch.
 	 */
 	public async getScanStatus(projectFullName: string): Promise<JenkinsScanStatus> {
 		let response: Response;
@@ -507,7 +600,26 @@ export class JenkinsApi {
 			result: running ? undefined : log.match(/^Finished: (\w+)/m)?.[1],
 			startedAt: Number.isNaN(startedAt) ? undefined : startedAt,
 			duration: log.match(/Indexing took (.+?)\s*$/m)?.[1],
+			branches: running ? undefined : this.parseBranchScanResults(log),
 		};
+	}
+
+	/**
+	 * Per branch from the indexing log, e.g. "Changes detected: main (0d0d53f → a166dd9)",
+	 * "No changes detected: develop (still at 1a2b3c4)", "Scheduled build for branch: main"
+	 */
+	private parseBranchScanResults(log: string): Record<string, JenkinsBranchScanResult> {
+		const branches: Record<string, JenkinsBranchScanResult> = {};
+		const branch = (name: string) => (branches[name] ??= { changed: false, buildScheduled: false });
+
+		for (const line of log.split("\n")) {
+			const detected = line.match(/^(No changes|Changes) detected: (.+?) \(/);
+			if (detected) branch(detected[2]).changed = detected[1] === "Changes";
+
+			const scheduled = line.match(/^Scheduled build for branch: (.+?)\s*$/);
+			if (scheduled) Object.assign(branch(scheduled[1]), { changed: true, buildScheduled: true });
+		}
+		return branches;
 	}
 
 	/**

@@ -1,11 +1,17 @@
 :root {
   /* ----- Theme ----- */
+  /* Primary color and header text: replaced by the colors of Jenkins' header theme, if it has
+     one (see useBranding.ts); all variants below are derived from them */
   --primary-color: #ffcd1c;
-  --primary-color-light: #fdf0ba;
-  /* Border of elements filled with the primary color */
-  --primary-border-color: #e0b400;
-  --primary-background-color: #fffbee;
-  --primary-background-color-light: #fffdf7;
+  --header-text-color: #333;
+  --primary-color-light: color-mix(in srgb, var(--primary-color) 30%, white);
+  /* Border of elements filled with the primary color, and its hover */
+  --primary-border-color: color-mix(in srgb, var(--primary-color), black 12%);
+  --primary-border-color-strong: color-mix(in srgb, var(--primary-color), black 30%);
+  --primary-background-color: color-mix(in srgb, var(--primary-color) 8%, white);
+  --primary-background-color-light: color-mix(in srgb, var(--primary-color) 3%, white);
+  /* Hover and pressed look of buttons on the header */
+  --header-button-background: color-mix(in srgb, var(--header-text-color) 8%, transparent);
   --color-grey-dark: #999;
   --color-grey-light: #eee;
   --color-text: #213547;
@@ -91,14 +97,16 @@ button:focus-visible {
   opacity: 0.5;
 }
 
+/* Filled with the primary color, so its text has the header's text color */
 .btn-primary {
   background: var(--primary-color);
   border-color: var(--primary-border-color);
+  color: var(--header-text-color);
   font-weight: 600;
 }
 
 .btn-primary:hover:not(:disabled) {
-  border-color: #b38f00;
+  border-color: var(--primary-border-color-strong);
 }
 
 /* Boxed feedback, e.g. after saving */
@@ -208,13 +216,13 @@ button:focus-visible {
   width: 2rem;
   height: 2rem;
   border-radius: 4px;
-  color: #333;
+  color: var(--header-text-color);
   cursor: pointer;
 }
 
 .header-button:hover,
 .header-button[aria-expanded="true"] {
-  background: rgba(0, 0, 0, 0.08);
+  background: var(--header-button-background);
 }
 
 /* Dropdown panel below a header button; opens to the left, as the buttons sit at the right edge */
@@ -250,4 +258,13 @@ button:focus-visible {
   height: 100%;
   margin: 0;
   text-align: center;
+}
+
+/* Icon that turns while something runs (e.g. a scan) */
+.spinning {
+  animation: spin 1s linear infinite;
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
 }

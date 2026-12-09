@@ -31,6 +31,8 @@ import { useRouter } from 'vue-router';
 const props = defineProps<{
   /** Preselected folder (full name); "" is the Jenkins root */
   parent?: string;
+  /** The folder is fixed (opened for that folder): shown, but can't be changed */
+  parentLocked?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -263,7 +265,7 @@ const folderLabel = (fullName: string) => displayPath(fullName);
 <template>
   <dialog ref="dialog" class="new-item-dialog" aria-labelledby="new-item-title" @cancel="onCancel">
     <header class="dialog-header">
-      <h2 id="new-item-title">New project</h2>
+      <h2 id="new-item-title">New item</h2>
       <button type="button" class="close-button" title="Cancel" aria-label="Cancel" :disabled="isCreating" @click="close">
         <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
           <path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
@@ -393,10 +395,11 @@ const folderLabel = (fullName: string) => displayPath(fullName);
         <div class="field">
           <label for="new-parent">Folder</label>
           <div>
-            <select id="new-parent" v-model="parent">
+            <select id="new-parent" v-model="parent" :disabled="parentLocked">
               <option value="">Jenkins (top level)</option>
               <option v-for="folder in folders" :key="folder.fullName" :value="folder.fullName">{{ folderLabel(folder.fullName) }}</option>
             </select>
+            <small v-if="parentLocked" class="field-help">Created in this folder (opened from its menu).</small>
           </div>
         </div>
 

@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+
+  <parent>
+    <groupId>org.jenkins-ci.plugins</groupId>
+    <artifactId>plugin</artifactId>
+    <version>6.2250.va_d01d559a_209</version>
+    <relativePath />
+  </parent>
+
+  <groupId>io.jenkins.plugins</groupId>
+  <artifactId>jenkins-vue</artifactId>
+  <version>0.1.0-SNAPSHOT</version>
+  <packaging>hpi</packaging>
+
+  <name>Jenkins Vue</name>
+  <description>Alternative user interface for Jenkins (Vue app), served at /ui/</description>
+
+  <properties>
+    <!-- Oldest Jenkins the plugin runs on -->
+    <jenkins.version>2.580.1</jenkins.version>
+    <!-- Root of the Vue app; the app is built by npm from there (skip with -Dfrontend.skip=true) -->
+    <frontend.dir>${project.basedir}/..</frontend.dir>
+    <frontend.skip>false</frontend.skip>
+  </properties>
+
+  <build>
+    <resources>
+      <resource>
+        <directory>src/main/resources</directory>
+      </resource>
+      <!-- The built app (npm run build:plugin writes it to target/frontend), served by JenkinsVueAction -->
+      <resource>
+        <directory>${project.build.directory}/frontend</directory>
+        <targetPath>jenkins-vue-app</targetPath>
+      </resource>
+    </resources>
+
+    <plugins>
+      <plugin>
+        <groupId>org.codehaus.mojo</groupId>
+        <artifactId>exec-maven-plugin</artifactId>
+        <version>3.8.0</version>
+        <executions>
+          <execution>
+            <id>build-frontend</id>
+            <phase>generate-resources</phase>
+            <goals>
+              <goal>exec</goal>
+            </goals>
+            <configuration>
+              <skip>${frontend.skip}</skip>
+              <executable>npm</executable>
+              <workingDirectory>${frontend.dir}</workingDirectory>
+              <arguments>
+                <argument>run</argument>
+                <argument>build:plugin</argument>
+              </arguments>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
+    </plugins>
+  </build>
+
+  <repositories>
+    <repository>
+      <id>repo.jenkins-ci.org</id>
+      <url>https://repo.jenkins-ci.org/public/</url>
+    </repository>
+  </repositories>
+  <pluginRepositories>
+    <pluginRepository>
+      <id>repo.jenkins-ci.org</id>
+      <url>https://repo.jenkins-ci.org/public/</url>
+    </pluginRepository>
+  </pluginRepositories>
+</project>
