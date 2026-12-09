@@ -1,0 +1,15 @@
+{
+	"folders": [
+		{
+			"path": "."
+		}
+	],
+	"settings": {
+		// The Java extension builds into jenkins-plugin/target/classes, the same folder as Maven, and
+		// deletes files Maven generates there (the @Extension index, index.jelly) while Maven builds:
+		// the plugin then installs fine but /ui/ gives 404
+		"java.configuration.updateBuildConfiguration": "interactive",
+		"java.autobuild.enabled": false,
+		"java.compile.nullAnalysis.mode": "disabled",
+	}
+}
