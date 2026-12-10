@@ -68,7 +68,7 @@ details and for running a throwaway Jenkins with the plugin locally.
    npm run dev
    ```
 
-   The app is served at http://localhost:3000.
+   The app is served at http://localhost:3010.
 
 ## Scripts
 

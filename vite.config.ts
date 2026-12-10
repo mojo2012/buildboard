@@ -22,7 +22,9 @@ export default defineConfig(({ mode }) => {
 	return {
 		plugins: [vue()],
 		server: {
-			port: 3000,
+			port: 3010,
+			// Fail instead of moving to another port when 3010 is taken
+			strictPort: true,
 			cors: false,
 			proxy: {
 				"/jenkins/": {
