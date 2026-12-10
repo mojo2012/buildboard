@@ -1,0 +1,46 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install npm dependencies
+        run: npm ci
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: maven
+
+      # Also builds the Vue app (type-check + vite build --mode plugin) via the exec-maven-plugin
+      - name: Build Jenkins plugin
+        run: mvn -B -ntp clean package
+        working-directory: jenkins-plugin
+
+      - name: Upload plugin
+        uses: actions/upload-artifact@v4
+        with:
+          name: buildboard-plugin
+          path: jenkins-plugin/target/*.hpi
+          if-no-files-found: error
