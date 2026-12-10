@@ -9,8 +9,7 @@ import { STOPPING_REFRESH_MS, useBuildActions } from '#app/composables/useBuildA
 import { useJenkinsApi } from '#app/composables/useJenkinsApi.ts';
 import { usePolling } from '#app/composables/usePolling.ts';
 import { errorMessage } from '#app/utils/errors.ts';
-import { displaySegments } from '#app/utils/itemNames.ts';
-import { computed, onMounted, ref, watch } from 'vue';
+import { onMounted, ref, watch } from 'vue';
 
 /** Build list of a job (pipeline, branch of a multibranch project, freestyle project, ...) */
 const props = defineProps<{
@@ -25,7 +24,6 @@ const isLoading = ref(true);
 const isPageLoading = ref(false);
 const loadError = ref<string | null>(null);
 const job = ref<JenkinsJob | null>(null);
-const breadCrumbs = computed(() => displaySegments(props.fullName));
 
 const builds = ref<JenkinsBuild[]>([]);
 const totalBuilds = ref(0);
@@ -115,7 +113,7 @@ watch([page, pageSize], () => {
     <div v-if="isLoading" class="view-loading"><Spinner /></div>
     <div v-else-if="loadError" class="view-loading text-error">Failed to load the job: {{ loadError }}</div>
     <template v-else-if="job">
-      <BreadCrumbs :items="breadCrumbs" />
+      <BreadCrumbs :full-name="fullName" />
       <BranchToolbar :job="job" :is-refreshing="isPageLoading" @build-started="onBuildStarted" @refresh="loadBuilds()" />
       <div v-if="actionError" class="message message-error action-error">{{ actionError }}</div>
       <div class="build-page" :class="{ 'page-loading': isPageLoading }">

@@ -11,7 +11,6 @@ import { useJenkinsApi } from '#app/composables/useJenkinsApi.ts';
 import { getConfigSchema } from '#app/config/index.ts';
 import { parseConfigXml, serializeConfigXml } from '#app/config/xml.ts';
 import { errorMessage } from '#app/utils/errors.ts';
-import { displaySegments } from '#app/utils/itemNames.ts';
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router';
 
@@ -62,7 +61,6 @@ const isXmlValid = computed(() => {
   }
 });
 
-const breadCrumbs = computed(() => displaySegments(props.fullName));
 
 async function load() {
   isLoading.value = true;
@@ -154,7 +152,7 @@ watch(xml, () => {
 
 <template>
   <section class="view project-view">
-    <BreadCrumbs :items="breadCrumbs" />
+    <BreadCrumbs :full-name="fullName" />
 
     <div v-if="isLoading" class="view-loading"><Spinner /></div>
 

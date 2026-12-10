@@ -1,26 +1,40 @@
 <template>
   <nav class="breadcrumbs" :style="{ '--crumb-color': crumbColor }">
     <ul>
-      <li v-for="(item, index) in items" :key="item" :class="{ active: index === items.length - 1 }">
-        <span v-if="index < items.length - 1" class="crumb-link">
-          {{ item }}
-        </span>
-        <span v-else class="crumb-text">{{ item }}</span>
-        <span v-if="index < items.length - 1" class="separator">›</span>
+      <li v-for="(crumb, index) in crumbs" :key="crumb.fullName" :class="{ active: index === crumbs.length - 1 }">
+        <RouterLink v-if="index < crumbs.length - 1" :to="itemRoute(crumb.fullName)" class="crumb-link">
+          {{ crumb.label }}
+        </RouterLink>
+        <span v-else class="crumb-text">{{ crumb.label }}</span>
+        <span v-if="index < crumbs.length - 1" class="separator">›</span>
       </li>
     </ul>
   </nav>
 </template>
 
 <script setup lang="ts">
+import { itemRoute } from '#app/routing/itemRoutes.ts';
+import { displaySegments } from '#app/utils/itemNames.ts';
 import { computed } from 'vue';
+import { RouterLink } from 'vue-router';
 
 interface Props {
-  items: string[]
+  /** Jenkins full name of the current item, e.g. "Build/app/feature%2Fx" */
+  fullName: string
   color?: string
 }
 
 const props = defineProps<Props>()
+
+/** One crumb per ancestor (and the item itself), each linking to its own item page */
+const crumbs = computed(() => {
+  const segments = props.fullName.split('/').filter(Boolean)
+  const labels = displaySegments(props.fullName)
+  return segments.map((_, i) => ({
+    label: labels[i],
+    fullName: segments.slice(0, i + 1).join('/'),
+  }))
+})
 const crumbColor = computed(() => props.color || '#000000')
 </script>
 
@@ -63,8 +77,6 @@ li {
 .crumb-link {
   text-decoration: none;
   color: var(--crumb-color);
-  border-bottom: 1px solid transparent;
-  transition: border-color 0.2s;
 }
 
 .active .crumb-text {
