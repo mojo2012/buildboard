@@ -110,8 +110,8 @@ async function start() {
 
   try {
     await jenkins.startBuild(props.job.fullName, parameters.value.length > 0 ? values.value : undefined);
+    // The build shows up in the list as scheduled, no message needed
     showStartForm.value = false;
-    message.value = { type: 'success', text: 'Build scheduled.' };
     notifyActivityChanged();
     emit('buildStarted');
   } catch (err) {

@@ -4,6 +4,7 @@ import BranchDetails from '#app/components/BranchDetails.vue';
 import Spinner from '#app/components/Spinner.vue';
 import { STOPPING_REFRESH_MS, useBuildActions } from '#app/composables/useBuildActions.ts';
 import { useJenkinsApi } from '#app/composables/useJenkinsApi.ts';
+import { watchJobActivity } from '#app/composables/useActivity.ts';
 import { usePolling } from '#app/composables/usePolling.ts';
 import { errorMessage } from '#app/utils/errors.ts';
 import { ref } from 'vue';
@@ -49,6 +50,11 @@ const polling = usePolling(
   () => (isStopping() ? STOPPING_REFRESH_MS : builds.value.some(b => b.building) ? RUNNING_REFRESH_MS : IDLE_REFRESH_MS),
   { immediate: true }
 );
+
+// Builds started or finished anywhere: refresh right away instead of at the next idle refresh
+watchJobActivity(() => true, () => {
+  if (!isLoading.value) polling.refresh();
+});
 
 async function showMore() {
   limit.value = Math.min(limit.value + PAGE_SIZE, MAX_BUILDS);

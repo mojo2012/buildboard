@@ -11,6 +11,35 @@
         <div class="build-start">Started</div>
         <div class="build-actions">Actions</div>
       </li>
+      <li v-for="item in queuedBuilds" :key="'queue-' + item.id" class="build-row queued-row">
+        <div class="build-expand"></div>
+        <div v-if="showJob" class="build-job">
+          <RouterLink :to="itemRoute(item.jobFullName)"><template v-for="(segment, i) in displaySegments(item.jobFullName)" :key="i"><template v-if="i > 0"> › </template><span class="job-segment">{{ segment }}</span></template></RouterLink>
+        </div>
+        <div class="build-number">—</div>
+        <div class="build-result">
+          <ResultBadge queued :title="item.why" />
+        </div>
+        <div class="build-duration" :title="item.why">
+          <span class="build-duration-estimate">{{ formatDuration(Date.now() - item.inQueueSince) }}</span>
+        </div>
+        <div class="build-user">—</div>
+        <div class="build-start">
+          <span :title="'Scheduled ' + formatDateTime(item.inQueueSince)">{{ formatRelativeTime(item.inQueueSince) }}</span>
+        </div>
+        <div class="build-actions">
+          <div class="action-buttons">
+            <span v-if="cancellingQueued?.has(item.id)" class="action-btn action-pending" title="Cancelling…">
+              <Spinner :size="14" aria-label="Cancelling" />
+            </span>
+            <button v-else class="action-btn cancel-btn" @click.prevent="emit('cancelQueued', item)" title="Remove from queue">
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="16" height="16">
+                <path d="M4 4 L12 12 M12 4 L4 12" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+              </svg>
+            </button>
+          </div>
+        </div>
+      </li>
       <template v-for="build in builds" :key="build.url">
         <li v-if="build.id != null" class="build-row">
           <div class="build-expand">
@@ -95,7 +124,7 @@
 </template>
 
 <script setup lang="ts">
-import type { JenkinsBuild } from '#app/api/JenkinsApi.ts';
+import type { JenkinsBuild, JenkinsQueuedItem } from '#app/api/JenkinsApi.ts';
 import BuildConsoleOutput from '#app/components/BuildConsoleOutput.vue';
 import BuildInfo from '#app/components/BuildInfo.vue';
 import BuildParameters from '#app/components/BuildParameters.vue';
@@ -114,6 +143,10 @@ interface Props {
   builds: JenkinsBuild[]
   /** Actions in progress, by build URL (cancel: until the build has stopped) */
   pendingActions: ReadonlyMap<string, PendingBuildAction>
+  /** Builds waiting in the queue, listed first */
+  queuedBuilds?: JenkinsQueuedItem[]
+  /** Queue ids of waiting builds being removed from the queue */
+  cancellingQueued?: ReadonlySet<number>
   /** Shows the job of each build (lists across jobs, e.g. the start page) */
   showJob?: boolean
 }
@@ -125,6 +158,7 @@ const emit = defineEmits<{
   /** Harder stop of a build that didn't react to cancel */
   (e: 'forceStop', build: JenkinsBuild, mode: 'terminate' | 'kill'): void,
   (e: 'delete', build: JenkinsBuild): void,
+  (e: 'cancelQueued', item: JenkinsQueuedItem): void,
   /** An input of the build was submitted or aborted */
   (e: 'inputHandled', build: JenkinsBuild): void,
 }>();

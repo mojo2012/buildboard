@@ -1,15 +1,16 @@
 <script setup lang="ts">
-import type { JenkinsBuild, JenkinsJob } from '#app/api/JenkinsApi.ts';
+import type { JenkinsBuild, JenkinsJob, JenkinsQueuedItem } from '#app/api/JenkinsApi.ts';
 import BranchDetails from '#app/components/BranchDetails.vue';
 import BranchToolbar from '#app/components/BranchToolbar.vue';
 import BreadCrumbs from '#app/components/BreadCrumbs.vue';
 import Pagination from '#app/components/Pagination.vue';
 import Spinner from '#app/components/Spinner.vue';
+import { watchJobActivity } from '#app/composables/useActivity.ts';
 import { STOPPING_REFRESH_MS, useBuildActions } from '#app/composables/useBuildActions.ts';
 import { useJenkinsApi } from '#app/composables/useJenkinsApi.ts';
 import { usePolling } from '#app/composables/usePolling.ts';
 import { errorMessage } from '#app/utils/errors.ts';
-import { onMounted, ref, watch } from 'vue';
+import { onMounted, reactive, ref, watch } from 'vue';
 
 /** Build list of a job (pipeline, branch of a multibranch project, freestyle project, ...) */
 const props = defineProps<{
@@ -26,6 +27,11 @@ const loadError = ref<string | null>(null);
 const job = ref<JenkinsJob | null>(null);
 
 const builds = ref<JenkinsBuild[]>([]);
+/** Builds waiting in the queue; shown above the builds on the first page */
+const queuedBuilds = ref<JenkinsQueuedItem[]>([]);
+/** Queue ids of waiting builds being cancelled */
+const cancellingQueued = reactive(new Set<number>());
+const queueError = ref<string | null>(null);
 const totalBuilds = ref(0);
 const page = ref(1);
 const pageSize = ref(DEFAULT_PAGE_SIZE);
@@ -34,8 +40,8 @@ const pageSize = ref(DEFAULT_PAGE_SIZE);
 let pageRequestId = 0;
 
 /*
- * Auto refresh: while a build is running (status, input required) or a newly started
- * build hasn't shown up yet, the current page is reloaded periodically.
+ * Auto refresh: while a build is running (status, input required) or waiting in the queue, or a
+ * newly started build hasn't shown up yet, the current page is reloaded periodically.
  */
 const AUTO_REFRESH_MS = 4000;
 const WAIT_FOR_STARTED_BUILD_MS = 60_000;
@@ -51,9 +57,16 @@ const autoRefresh = usePolling(
   () => loadBuilds({ silent: true }),
   () => {
     if (isStopping()) return STOPPING_REFRESH_MS;
-    return builds.value.some(b => b.building) || isWaitingForStartedBuild() ? AUTO_REFRESH_MS : null;
+    return builds.value.some(b => b.building) || queuedBuilds.value.length > 0 || isWaitingForStartedBuild()
+      ? AUTO_REFRESH_MS
+      : null;
   }
 );
+
+// Builds started or finished elsewhere (SCM trigger, scan, other users), seen by the activity menu
+watchJobActivity(name => name === props.fullName, () => {
+  if (!isLoading.value) autoRefresh.refresh();
+});
 
 async function loadJob() {
   isLoading.value = true;
@@ -76,10 +89,15 @@ async function loadBuilds(options: { silent?: boolean } = {}) {
   try {
     // Counting all builds is expensive; the auto refresh only needs it to notice a new build
     const withTotal = !options.silent || isWaitingForStartedBuild();
-    const result = await jenkins.getBuildPage(props.fullName, page.value, pageSize.value, { withTotal });
+    const [result, queued] = await Promise.all([
+      jenkins.getBuildPage(props.fullName, page.value, pageSize.value, { withTotal }),
+      // Waiting builds are newer than all others, so they belong on the first page
+      page.value === 1 ? jenkins.getQueuedBuilds(props.fullName).catch(() => []) : [],
+    ]);
     if (requestId !== pageRequestId) return;
 
     builds.value = result.builds;
+    queuedBuilds.value = queued;
     syncWithBuilds(result.builds);
     if (result.total !== undefined) totalBuilds.value = result.total;
     autoRefresh.schedule();
@@ -100,6 +118,19 @@ function onBuildStarted() {
   else autoRefresh.refresh();
 }
 
+async function cancelQueued(item: JenkinsQueuedItem) {
+  cancellingQueued.add(item.id);
+  queueError.value = null;
+
+  try {
+    await jenkins.cancelQueuedBuild(item);
+    await loadBuilds({ silent: true });
+  } catch (err) {
+    queueError.value = `Failed to cancel the waiting build: ${errorMessage(err)}`;
+  } finally {
+    cancellingQueued.delete(item.id);
+  }
+}
 
 onMounted(loadJob);
 
@@ -115,9 +146,10 @@ watch([page, pageSize], () => {
     <template v-else-if="job">
       <BreadCrumbs :full-name="fullName" />
       <BranchToolbar :job="job" :is-refreshing="isPageLoading" @build-started="onBuildStarted" @refresh="loadBuilds()" />
-      <div v-if="actionError" class="message message-error action-error">{{ actionError }}</div>
+      <div v-if="actionError || queueError" class="message message-error action-error">{{ actionError || queueError }}</div>
       <div class="build-page" :class="{ 'page-loading': isPageLoading }">
-        <BranchDetails :builds="builds" :pending-actions="pendingActions"
+        <BranchDetails :builds="builds" :queued-builds="queuedBuilds" :cancelling-queued="cancellingQueued"
+                       :pending-actions="pendingActions" @cancel-queued="cancelQueued"
                        @cancel="runBuildAction($event, 'cancel')" @force-stop="runBuildAction"
                        @delete="runBuildAction($event, 'delete')" @input-handled="loadBuilds({ silent: true })" />
         <Pagination v-if="totalBuilds > 0" v-model:page="page" v-model:page-size="pageSize" :total="totalBuilds" class="build-pagination" />

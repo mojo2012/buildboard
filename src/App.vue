@@ -6,6 +6,7 @@ import Navigation from '#app/components/Navigation.vue';
 import NewItemDialog from '#app/components/NewItemDialog.vue';
 import Spinner from '#app/components/Spinner.vue';
 import UserMenu from '#app/components/UserMenu.vue';
+import { watchJobActivity } from '#app/composables/useActivity.ts';
 import { expandPathTo, itemTree as items, loadItemTree } from '#app/composables/useItemTree.ts';
 import { JENKINS_URL, useJenkinsApi } from '#app/composables/useJenkinsApi.ts';
 import { provideNavigationFilter } from '#app/composables/useNavigationFilter.ts';
@@ -22,8 +23,17 @@ const route = useRoute();
 // All folders, projects and branches (hierarchical)
 loadItemTree(jenkins).catch((ex) => console.error(ex));
 
-// The item that is open (e.g. after loading a URL or opening a running build) is shown in the tree
-watch([items, () => routeFullName(route)], ([, fullName]) => {
+// The tree holds the status colors (blinking while a build runs): reload it when a build starts
+// or finishes anywhere. Changes close together (e.g. a scan starting many builds) cause one reload.
+let treeReload: ReturnType<typeof setTimeout> | undefined;
+watchJobActivity(() => true, () => {
+  clearTimeout(treeReload);
+  treeReload = setTimeout(() => loadItemTree(jenkins).catch((ex) => console.error(ex)), 1000);
+});
+
+// The item that is open (e.g. after loading a URL or opening a running build) is shown in the tree.
+// Not on later reloads of the tree, so items the user collapsed stay collapsed.
+watch([() => items.value.length > 0, () => routeFullName(route)], ([, fullName]) => {
   if (fullName) expandPathTo(fullName);
 }, { immediate: true });
 

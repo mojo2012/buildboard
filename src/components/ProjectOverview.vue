@@ -5,6 +5,7 @@ import ResultBadge from '#app/components/ResultBadge.vue';
 import Spinner from '#app/components/Spinner.vue';
 import Toolbar from '#app/components/toolbar/Toolbar.vue';
 import type { ToolbarAction } from '#app/components/toolbar/types.ts';
+import { watchJobActivity } from '#app/composables/useActivity.ts';
 import { notifyActivityChanged } from '#app/composables/useActivitySignal.ts';
 import { useJenkinsApi } from '#app/composables/useJenkinsApi.ts';
 import { usePolling } from '#app/composables/usePolling.ts';
@@ -45,12 +46,18 @@ const sortedBranches = computed(() =>
   [...branches.value].sort((a, b) => (b.lastBuild?.timestamp ?? 0) - (a.lastBuild?.timestamp ?? 0))
 );
 
+// Ignores responses overtaken by a later request (e.g. a refresh while a poll is running)
+let branchRequestId = 0;
+
 async function loadBranches() {
+  const id = ++branchRequestId;
   try {
-    branches.value = await jenkins.getBranches(props.project.fullName);
+    const result = await jenkins.getBranches(props.project.fullName);
+    if (id !== branchRequestId) return;
+    branches.value = result;
     error.value = null;
   } catch (err) {
-    error.value = errorMessage(err);
+    if (id === branchRequestId) error.value = errorMessage(err);
   }
 }
 
@@ -75,6 +82,15 @@ const branchPolling = usePolling(loadBranches, () => {
 });
 
 const scanPolling = usePolling(loadScanStatus, () => (scan.value?.running ? SCAN_POLL_MS : null));
+
+// Builds of the branches and scans of the project started or finished elsewhere
+watchJobActivity(
+  name => name === props.project.fullName || name.startsWith(props.project.fullName + '/'),
+  () => {
+    branchPolling.refresh();
+    scanPolling.refresh();
+  }
+);
 
 async function refresh() {
   isRefreshing.value = true;

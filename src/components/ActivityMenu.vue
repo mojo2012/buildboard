@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { JenkinsQueuedItem, JenkinsRunningItem } from '#app/api/JenkinsApi.ts';
+import { activity, setActivity } from '#app/composables/useActivity.ts';
 import { onActivityChanged } from '#app/composables/useActivitySignal.ts';
 import { useJenkinsApi } from '#app/composables/useJenkinsApi.ts';
 import { useDismiss } from '#app/composables/useDismiss.ts';
@@ -22,10 +23,11 @@ const IDLE_POLL_MS = 10000;
 /** After something was started: quick refreshes, as Jenkins needs a moment to move it from the queue to an executor */
 const AFTER_CHANGE_DELAYS_MS = [500, 2000];
 
-const running = ref<JenkinsRunningItem[]>([]);
-const queued = ref<JenkinsQueuedItem[]>([]);
+// Shared with the views, which refresh when something of their jobs changes
+const running = activity.running;
+const queued = activity.queued;
+const isLoaded = activity.isLoaded;
 const error = ref<string | null>(null);
-const isLoaded = ref(false);
 const isOpen = ref(false);
 const now = ref(Date.now());
 
@@ -38,14 +40,11 @@ const activeCount = computed(() => running.value.length + queued.value.length);
 
 async function refresh() {
   try {
-    const activity = await jenkins.getActivity();
-    running.value = activity.running;
-    queued.value = activity.queued;
+    setActivity(await jenkins.getActivity());
     error.value = null;
   } catch (err) {
     error.value = errorMessage(err);
-  } finally {
-    isLoaded.value = true;
+    if (!isLoaded.value) setActivity({ running: [], queued: [] });
   }
 }
 

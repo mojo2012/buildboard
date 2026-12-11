@@ -7,6 +7,8 @@ const props = defineProps<{
   result?: JenkinsBuild['result'] | null;
   building?: boolean;
   waitingForInput?: boolean;
+  /** Waits in the queue, not started yet */
+  queued?: boolean;
   /** Cancel was requested, the build hasn't stopped yet */
   cancelling?: boolean;
   /** Overrides the label, e.g. "NO BUILDS" */
@@ -16,6 +18,7 @@ const props = defineProps<{
 const cssClass = computed(() => {
   if (props.cancelling) return 'result-cancelling';
   if (props.waitingForInput) return 'result-waiting';
+  if (props.queued) return 'result-queued';
   if (props.building) return 'result-building';
   switch (props.result) {
     case 'SUCCESS': return 'result-success';
@@ -31,6 +34,7 @@ const text = computed(() => {
   if (props.label) return props.label;
   if (props.cancelling) return 'CANCELLING';
   if (props.waitingForInput) return 'NEEDS INPUT';
+  if (props.queued) return 'SCHEDULED';
   if (props.building) return 'IN PROGRESS';
   return props.result ?? 'UNKNOWN';
 });
@@ -95,6 +99,13 @@ const text = computed(() => {
   background: #ececec;
   color: #757575;
   border: 1px solid #cccccc;
+}
+
+/* Dashed outline of a running build: about to start */
+.result-queued {
+  background: #f5faff;
+  color: var(--color-link);
+  border: 1px dashed #90caf9;
 }
 
 /* Animated gradient effect for running builds */
