@@ -25,6 +25,7 @@ import type {
 	JenkinsQueuedItem,
 	JenkinsRunningItem,
 	JenkinsScanStatus,
+	JenkinsStageTiming,
 	JenkinsUser,
 } from "#app/api/types.ts";
 
@@ -339,6 +340,37 @@ export class JenkinsApi {
 		return formValidationError(await response.text());
 	}
 
+	/**
+	 * Classes of the item types Jenkins can create, as its "New Item" page offers them; types of
+	 * plugins that aren't installed are missing. Undefined if Jenkins doesn't tell.
+	 */
+	public async getCreatableItemClasses(): Promise<Set<string> | undefined> {
+		try {
+			const { primaryView } = await this.getJson<{ primaryView?: { url?: string } }>("/api/json", { tree: "primaryView[url]" });
+			if (!primaryView?.url) return undefined;
+
+			const { categories } = await this.getJson<{ categories?: Array<{ items?: Array<{ class?: string }> }> }>(
+				new URL("itemCategories", primaryView.url).toString(),
+				{ depth: "3" }
+			);
+			const classes = new Set((categories ?? []).flatMap((c) => c.items ?? []).flatMap((i) => (i.class ? [i.class] : [])));
+			return classes.size > 0 ? classes : undefined;
+		} catch {
+			return undefined;
+		}
+	}
+
+	/** Whether the Git plugin is installed (its URL check exists); true if that can't be told */
+	public async isGitPluginInstalled(): Promise<boolean> {
+		try {
+			// An empty URL only gets "Please enter Git repository", nothing is run
+			await this.checkGitRepository("", "");
+			return true;
+		} catch (error) {
+			return !(error instanceof HttpError && error.status === 404);
+		}
+	}
+
 	/** Credentials of the global store that can be used to access repositories */
 	public async getCredentials(): Promise<JenkinsCredential[]> {
 		const data = await this.getJson<{ credentials?: JenkinsCredential[] }>("/credentials/store/system/domain/_/api/json", {
@@ -467,24 +499,12 @@ export class JenkinsApi {
 		interface ComputerResponse {
 			computer: Array<{ executors?: Executor[]; oneOffExecutors?: Executor[] }>;
 		}
-		interface QueueResponse {
-			items: Array<{
-				id: number;
-				why?: string;
-				inQueueSince: number;
-				stuck?: boolean;
-				task?: { _class?: string; name?: string; url?: string; fullDisplayName?: string };
-			}>;
-		}
-
 		const executable = "currentExecutable[_class,url,fullDisplayName,displayName,number,timestamp,estimatedDuration]";
 		const [computers, queue] = await Promise.all([
 			this.getJson<ComputerResponse>("/computer/api/json", {
 				tree: `computer[executors[progress,${executable}],oneOffExecutors[progress,${executable}]]`,
 			}),
-			this.getJson<QueueResponse>("/queue/api/json", {
-				tree: "items[id,why,inQueueSince,stuck,task[_class,name,url,fullDisplayName]]",
-			}),
+			this.getQueue(),
 		]);
 
 		const running = new Map<string, JenkinsRunningItem>();
@@ -513,7 +533,41 @@ export class JenkinsApi {
 			}
 		}
 
-		const queued = (queue.items ?? []).map((item) => {
+		return {
+			// Newest first
+			running: [...running.values()].sort((a, b) => (b.timestamp ?? 0) - (a.timestamp ?? 0)),
+			queued: queue,
+		};
+	}
+
+	/** Builds of a job that wait in the queue, newest first */
+	public async getQueuedBuilds(fullName: string): Promise<JenkinsQueuedItem[]> {
+		const queue = await this.getQueue();
+		return queue.filter((item) => item.jobFullName === fullName).sort((a, b) => b.inQueueSince - a.inQueueSince);
+	}
+
+	/** Removes a waiting build from the queue */
+	public async cancelQueuedBuild(item: JenkinsQueuedItem): Promise<void> {
+		await this.post("/queue/cancelItem", { params: { id: String(item.id) } });
+	}
+
+	/** Everything waiting in the queue */
+	private async getQueue(): Promise<JenkinsQueuedItem[]> {
+		interface QueueResponse {
+			items: Array<{
+				id: number;
+				why?: string;
+				inQueueSince: number;
+				stuck?: boolean;
+				task?: { _class?: string; name?: string; url?: string; fullDisplayName?: string };
+			}>;
+		}
+
+		const queue = await this.getJson<QueueResponse>("/queue/api/json", {
+			tree: "items[id,why,inQueueSince,stuck,task[_class,name,url,fullDisplayName]]",
+		});
+
+		return (queue.items ?? []).map((item) => {
 			const url = item.task?.url ?? "";
 			const jobFullName = url ? fullNameFromUrl(url) : item.task?.name ?? "";
 			return {
@@ -526,12 +580,6 @@ export class JenkinsApi {
 				stuck: item.stuck ?? false,
 			};
 		});
-
-		return {
-			// Newest first
-			running: [...running.values()].sort((a, b) => (b.timestamp ?? 0) - (a.timestamp ?? 0)),
-			queued,
-		};
 	}
 
 	/**
@@ -669,9 +717,32 @@ export class JenkinsApi {
 	}
 
 	/**
-	 * Input steps the build is currently waiting for (empty if none).
+	 * Start and duration of the stages of a pipeline build, in order of their start
+	 * (empty for other job types or without the Pipeline Stage View plugin).
 	 */
-	public async getPendingInputs(build: JenkinsBuild): Promise<JenkinsPendingInput[]> {
+	public async getStageTimings(build: JenkinsBuild): Promise<JenkinsStageTiming[]> {
+		let response: globalThis.Response;
+		try {
+			response = await this.get(new URL("wfapi/describe", build.url).toString());
+		} catch (error) {
+			if (error instanceof HttpError && error.status === 404) return [];
+			throw error;
+		}
+		const { stages } = (await response.json()) as { stages?: JenkinsStageTiming[] };
+
+		return (stages ?? []).map(({ name, status, startTimeMillis, durationMillis }) => ({
+			name,
+			status,
+			startTimeMillis,
+			durationMillis,
+		}));
+	}
+
+	/**
+	 * Input steps the build is currently waiting for (empty if none). Null if Jenkins can't list
+	 * them: the Pipeline: REST API plugin isn't installed, or the build isn't a pipeline.
+	 */
+	public async getPendingInputs(build: JenkinsBuild): Promise<JenkinsPendingInput[] | null> {
 		interface Response {
 			id: string;
 			message: string;
@@ -690,7 +761,7 @@ export class JenkinsApi {
 			response = await this.get(new URL("wfapi/pendingInputActions", build.url).toString());
 		} catch (error) {
 			// Only pipelines have input steps; other job types (e.g. freestyle) have no such endpoint
-			if (error instanceof HttpError && error.status === 404) return [];
+			if (error instanceof HttpError && error.status === 404) return null;
 			throw error;
 		}
 		const inputs = (await response.json()) as Response[];
@@ -740,6 +811,8 @@ export class JenkinsApi {
 
 	/**
 	 * Fetches the build console log progressively, starting at the given byte offset.
+	 * The text is raw: with Jenkins' hidden console notes (ESC[8mha:////<base64>ESC[0m, e.g. the
+	 * flow nodes of pipeline steps) and ANSI colors, see utils/consoleLog.ts.
 	 */
 	public async getBuildConsoleOutput(
 		build: JenkinsBuild,
@@ -752,8 +825,31 @@ export class JenkinsApi {
 		const size = sizeHeader ? parseInt(sizeHeader, 10) : start + text.length;
 		const moreData = response.headers.get("X-More-Data") === "true";
 
-		// Jenkins embeds hidden console notes (ESC[8mha:////<base64>ESC[0m), e.g. for links; drop them
-		return { text: text.replace(/\x1b\[8mha:\/\/\/\/[^\x1b]*\x1b\[0m/g, ""), size, moreData };
+		return { text, size, moreData };
+	}
+
+	/**
+	 * Fetches the log of a single flow node (step) of a pipeline build, raw like the build log,
+	 * from the given byte offset. Null if the node has no log (e.g. block starts of old builds).
+	 * moreData is true while the step is still running.
+	 */
+	public async getFlowNodeLog(build: JenkinsBuild, nodeId: string, start: number = 0): Promise<ConsoleOutputChunk | null> {
+		let response: Response;
+		try {
+			response = await this.get(new URL(`execution/node/${encodeURIComponent(nodeId)}/log/logText/progressiveText`, build.url).toString(), {
+				start: start.toString(),
+			});
+		} catch (error) {
+			if (error instanceof HttpError && error.status === 404) return null;
+			throw error;
+		}
+		const text = await response.text();
+		const sizeHeader = response.headers.get("X-Text-Size");
+		return {
+			text,
+			size: sizeHeader ? parseInt(sizeHeader, 10) : start + text.length,
+			moreData: response.headers.get("X-More-Data") === "true",
+		};
 	}
 
 	/**
