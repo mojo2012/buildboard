@@ -5,6 +5,7 @@ import { notifyActivityChanged } from '#app/composables/useActivitySignal.ts';
 import { useBuildDetails } from '#app/composables/useBuildDetails.ts';
 import { useJenkinsApi } from '#app/composables/useJenkinsApi.ts';
 import { usePolling } from '#app/composables/usePolling.ts';
+import { isWaitingForInput } from '#app/utils/builds.ts';
 import { errorMessage } from '#app/utils/errors.ts';
 import { computed, ref } from 'vue';
 
@@ -30,6 +31,8 @@ const pendingInputs = ref<JenkinsPendingInput[]>([]);
 const inputValues = ref<Record<string, JenkinsParameterValues>>({});
 const busyInputId = ref<string | null>(null);
 const inputError = ref<string | null>(null);
+/** Jenkins can't list the pending inputs (Pipeline: REST API plugin missing) */
+const inputsUnavailable = ref(false);
 
 const error = computed(() => inputError.value ?? detailsError.value);
 const isLoaded = computed(() => details.value !== null || detailsError.value !== null);
@@ -46,6 +49,9 @@ const buildParameters = computed<ParameterValue[]>(() =>
     .flatMap(a => a.parameters ?? [])
 );
 
+/** Waiting for input that can only be answered in Jenkins */
+const showInputFallback = computed(() => inputsUnavailable.value && isWaitingForInput(details.value ?? props.build));
+
 /** The pipeline used an input step at some point */
 const usedInputSteps = computed(() =>
   (details.value?.actions ?? []).some(a => a?._class === 'org.jenkinsci.plugins.workflow.support.steps.input.InputAction')
@@ -59,7 +65,9 @@ async function loadPendingInputs() {
   }
 
   try {
-    const inputs = await jenkins.getPendingInputs(props.build);
+    const result = await jenkins.getPendingInputs(props.build);
+    inputsUnavailable.value = result === null;
+    const inputs = result ?? [];
     // Keep values the user already entered; initialize new inputs with their defaults
     for (const input of inputs) {
       inputValues.value[input.id] ??= defaultParameterValues(input.parameters);
@@ -126,6 +134,19 @@ function formatValue(param: ParameterValue): string {
         </div>
       </section>
 
+      <!-- Waiting for input, but Jenkins can't list the inputs: answer them in Jenkins -->
+      <section v-if="showInputFallback" class="pending-input">
+        <h4>This build is waiting for input</h4>
+        <p class="params-muted">
+          Buildboard can't show the input form: Jenkins needs the
+          <a href="https://plugins.jenkins.io/pipeline-rest-api/" target="_blank" rel="noopener">Pipeline: REST API</a>
+          plugin for that.
+        </p>
+        <div class="input-actions">
+          <a class="btn btn-primary" :href="build.url + 'input/'" target="_blank" rel="noopener">Answer in Jenkins</a>
+        </div>
+      </section>
+
       <!-- Values the build was started with -->
       <section v-if="buildParameters.length" class="params-section">
         <h4>Build parameters</h4>
@@ -138,7 +159,7 @@ function formatValue(param: ParameterValue): string {
       </section>
 
       <!-- Values entered in input steps are not available via the Jenkins API -->
-      <section v-if="usedInputSteps && !pendingInputs.length" class="params-section">
+      <section v-if="usedInputSteps && !pendingInputs.length && !showInputFallback" class="params-section">
         <h4>Input</h4>
         <p v-if="details?.description" class="input-description">{{ details.description }}</p>
         <p v-else class="params-muted">
@@ -166,6 +187,10 @@ h4 {
   border-radius: 6px;
   padding: 0.75rem 1rem;
   margin-bottom: 1rem;
+}
+
+.input-actions a.btn {
+  text-decoration: none;
 }
 
 .input-actions {

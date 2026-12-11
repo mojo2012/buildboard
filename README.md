@@ -31,6 +31,21 @@ dev server that talks to a Jenkins instance through a proxy.
 - Node.js 20 or newer
 - For the plugin: Maven and a JDK, and Jenkins 2.580.1 or newer
 
+### Recommended Jenkins plugins
+
+Buildboard installs without other plugins. Some features use the REST API of other plugins and
+are left out or replaced when those plugins are missing. All of them come with Jenkins' suggested
+plugins.
+
+| Plugin | Used for | Without it |
+|---|---|---|
+| [Pipeline](https://plugins.jenkins.io/workflow-aggregator/) | Pipeline jobs, grouped console output, force stop and kill | Only freestyle jobs and plain console output |
+| [Pipeline: REST API](https://plugins.jenkins.io/pipeline-rest-api/) | Input forms of waiting pipelines, stage durations in the console output | Inputs are answered in Jenkins (linked); no durations |
+| [Pipeline: Multibranch](https://plugins.jenkins.io/workflow-multibranch/) | Multibranch projects, branch scans | The type isn't offered when creating items |
+| [Git](https://plugins.jenkins.io/git/) | Repositories of new items, repository access check | Only folders and freestyle projects without a repository can be created |
+| [Folders](https://plugins.jenkins.io/cloudbees-folder/) | Folders | The type isn't offered when creating items |
+| [Credentials](https://plugins.jenkins.io/credentials/) | Choosing credentials for repositories | No credentials can be chosen |
+
 ## Getting started
 
 ### Install as a Jenkins plugin

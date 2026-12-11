@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { HttpError } from '#app/api/HttpError.ts';
 import type { JenkinsCredential } from '#app/api/JenkinsApi.ts';
 import { notifyActivityChanged } from '#app/composables/useActivitySignal.ts';
 import { listFolders, reloadItemTree } from '#app/composables/useItemTree.ts';
@@ -9,10 +10,13 @@ import {
   isRepositoryCredential,
   isSshCredential,
   isSshUrl,
+  missingPlugin,
   newItemTypes,
+  repositoryMode,
   suggestCredentials,
   validateItemName,
   validateRepositoryUrl,
+  type InstalledPlugins,
   type NewItemKind,
   type NewItemOptions,
 } from '#app/config/newItem.ts';
@@ -70,6 +74,16 @@ const stepIndex = computed(() => steps.findIndex(s => s.id === step.value));
 const kind = ref<NewItemKind>('multibranch');
 const itemType = computed(() => newItemTypes.find(t => t.kind === kind.value)!);
 
+/* ----- Installed plugins: types whose plugins are missing can't be chosen ----- */
+
+const installedPlugins = ref<InstalledPlugins>({ git: true });
+
+Promise.all([jenkins.getCreatableItemClasses(), jenkins.isGitPluginInstalled()])
+  .then(([itemClasses, git]) => (installedPlugins.value = { itemClasses, git }));
+
+/** Repository of the chosen type; none without the Git plugin */
+const repository = computed(() => repositoryMode(itemType.value, installedPlugins.value));
+
 const folders = computed(() => listFolders());
 const parent = ref(folders.value.some(f => f.fullName === props.parent) ? props.parent! : '');
 const name = ref('');
@@ -84,7 +98,7 @@ const branch = ref('main');
 const periodicScan = ref(true);
 const scanAfterCreate = ref(true);
 
-const usesRepository = computed(() => itemType.value.repository !== 'none');
+const usesRepository = computed(() => repository.value !== 'none');
 const hasRepository = computed(() => usesRepository.value && repositoryUrl.value.trim() !== '');
 const fullName = computed(() => (parent.value ? `${parent.value}/` : '') + name.value.trim());
 
@@ -114,13 +128,15 @@ jenkins.getCredentials()
     credentials.value = list;
     preselectCredentials();
   })
-  .catch(err => (credentialsError.value = errorMessage(err)));
+  .catch(err => (credentialsError.value = err instanceof HttpError && err.status === 404
+    ? 'The Credentials plugin isn\'t installed, so no credentials can be chosen.'
+    : errorMessage(err)));
 
 /* ----- Repository ----- */
 
 const repositoryError = computed(() => {
   if (!usesRepository.value) return null;
-  if (!repositoryUrl.value.trim()) return itemType.value.repository === 'required' ? validateRepositoryUrl('') : null;
+  if (!repositoryUrl.value.trim()) return repository.value === 'required' ? validateRepositoryUrl('') : null;
   return validateRepositoryUrl(repositoryUrl.value);
 });
 
@@ -192,13 +208,14 @@ const detailsValid = computed(() =>
 /** Why "Next" is disabled on the details step */
 const detailsHint = computed(() => {
   if (repositoryError.value && repositoryUrl.value.trim()) return null; // shown at the field
-  if (!repositoryUrl.value.trim() && itemType.value.repository === 'required') return 'Enter the repository URL.';
+  if (!repositoryUrl.value.trim() && repository.value === 'required') return 'Enter the repository URL.';
   if (nameError.value) return name.value ? null : 'Enter a name.';
   if (currentNameCheck.value?.status !== 'ok' && !nameMessage.value) return 'Checking the name...';
   return null;
 });
 
 function chooseType(next: NewItemKind) {
+  if (missingPlugin(newItemTypes.find(t => t.kind === next)!, installedPlugins.value)) return;
   kind.value = next;
   step.value = 'details';
 }
@@ -289,7 +306,8 @@ const folderLabel = (fullName: string) => displayPath(fullName);
       <!-- Step 1: type -->
       <div v-if="step === 'type'" class="type-list" role="radiogroup" aria-label="Type">
         <button v-for="type in newItemTypes" :key="type.kind" type="button" class="type-card"
-                role="radio" :aria-checked="type.kind === kind" :class="{ selected: type.kind === kind }"
+                role="radio" :aria-checked="type.kind === kind" :class="{ selected: type.kind === kind && !missingPlugin(type, installedPlugins) }"
+                :disabled="missingPlugin(type, installedPlugins) !== null"
                 @click="chooseType(type.kind)">
           <svg class="type-icon" viewBox="0 0 24 24" width="28" height="28" aria-hidden="true">
             <!-- Branches -->
@@ -314,6 +332,9 @@ const folderLabel = (fullName: string) => displayPath(fullName);
           <span class="type-text">
             <strong>{{ type.label }}</strong>
             <small>{{ type.description }}</small>
+            <small v-if="missingPlugin(type, installedPlugins)" class="type-missing">
+              Requires the {{ missingPlugin(type, installedPlugins) }} plugin, which isn't installed.
+            </small>
           </span>
         </button>
       </div>
@@ -325,7 +346,7 @@ const folderLabel = (fullName: string) => displayPath(fullName);
         <template v-if="usesRepository">
           <h3>Source</h3>
           <div class="field">
-            <label for="new-repository">Repository URL<span v-if="itemType.repository === 'optional'" class="optional"> (optional)</span></label>
+            <label for="new-repository">Repository URL<span v-if="repository === 'optional'" class="optional"> (optional)</span></label>
             <div>
               <div class="input-with-button">
                 <input id="new-repository" v-model="repositoryUrl" type="text" autocomplete="off" spellcheck="false"
@@ -663,6 +684,17 @@ h3 {
 .type-card:hover {
   border-color: #999;
   background: var(--primary-background-color);
+}
+
+.type-card:disabled {
+  cursor: default;
+  opacity: 0.6;
+  background: white;
+  border-color: #ccc;
+}
+
+.type-missing {
+  color: var(--color-error);
 }
 
 .type-card.selected {

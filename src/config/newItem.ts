@@ -20,6 +20,30 @@ export interface NewItemType {
 	usesScriptPath: boolean;
 	/** Builds a single branch (instead of discovering all of them) */
 	usesBranch: boolean;
+	/** Class of the item type; Jenkins offers it only if its plugin is installed */
+	itemClass: string;
+	/** Plugin that provides the item type, for the hint when it's missing */
+	plugin: string;
+	/** The config uses the Git plugin (for the repository) */
+	requiresGit: boolean;
+}
+
+/** Whether the plugins for the item types are installed; unknown values count as installed */
+export interface InstalledPlugins {
+	itemClasses?: Set<string>;
+	git: boolean;
+}
+
+/** Why the type can't be created on this Jenkins, or null if it can */
+export function missingPlugin(type: NewItemType, installed: InstalledPlugins): string | null {
+	if (installed.itemClasses && !installed.itemClasses.has(type.itemClass)) return type.plugin;
+	if (type.requiresGit && !installed.git) return "Git";
+	return null;
+}
+
+/** Without the Git plugin a freestyle project gets no repository */
+export function repositoryMode(type: NewItemType, installed: InstalledPlugins): NewItemType["repository"] {
+	return installed.git ? type.repository : "none";
 }
 
 export const newItemTypes: NewItemType[] = [
@@ -30,6 +54,9 @@ export const newItemTypes: NewItemType[] = [
 		repository: "required",
 		usesScriptPath: true,
 		usesBranch: false,
+		itemClass: "org.jenkinsci.plugins.workflow.multibranch.WorkflowMultiBranchProject",
+		plugin: "Pipeline: Multibranch",
+		requiresGit: true,
 	},
 	{
 		kind: "pipeline",
@@ -38,6 +65,9 @@ export const newItemTypes: NewItemType[] = [
 		repository: "required",
 		usesScriptPath: true,
 		usesBranch: true,
+		itemClass: "org.jenkinsci.plugins.workflow.job.WorkflowJob",
+		plugin: "Pipeline",
+		requiresGit: true,
 	},
 	{
 		kind: "freestyle",
@@ -46,6 +76,9 @@ export const newItemTypes: NewItemType[] = [
 		repository: "optional",
 		usesScriptPath: false,
 		usesBranch: true,
+		itemClass: "hudson.model.FreeStyleProject",
+		plugin: "Jenkins core",
+		requiresGit: false,
 	},
 	{
 		kind: "folder",
@@ -54,6 +87,9 @@ export const newItemTypes: NewItemType[] = [
 		repository: "none",
 		usesScriptPath: false,
 		usesBranch: false,
+		itemClass: "com.cloudbees.hudson.plugins.folder.Folder",
+		plugin: "Folders",
+		requiresGit: false,
 	},
 ];
 
