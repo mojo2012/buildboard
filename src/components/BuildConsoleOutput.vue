@@ -537,10 +537,10 @@ onUnmounted(() => {
         </span>
         <button type="button" title="Previous result" aria-label="Previous result" :disabled="!matches.length" @click="stepMatch(-1)">↑</button>
         <button type="button" title="Next result" aria-label="Next result" :disabled="!matches.length" @click="stepMatch(1)">↓</button>
-        <button type="button" title="Close search" aria-label="Close search" @click="closeSearch">✕</button>
       </div>
       <div class="console-jump">
-        <button type="button" title="Search in log" aria-label="Search in log" @click="openSearch">
+        <button type="button" title="Search in log" aria-label="Search in log" :aria-expanded="searchOpen"
+                @click="searchOpen ? closeSearch() : openSearch()">
           <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><circle cx="7" cy="7" r="4.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M10.5 10.5 L14 14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
         </button>
         <a :href="jenkins.buildConsoleTextUrl(build)" target="_blank" rel="noopener"
@@ -676,8 +676,6 @@ label.console-action {
 }
 
 .console-jump a {
-  /* Extra gap below the search row: the open search frame ends above this button */
-  margin-top: 0.45rem;
   width: 1.9rem;
   height: 1.9rem;
   border: 1px solid #888;
@@ -698,15 +696,13 @@ label.console-action {
   position: absolute;
   top: 0.5rem;
   left: 0.5rem;
-  right: calc(0.5rem + var(--scrollbar-width, 0px));
+  /* Leaves the button rail (search/export/arrows) free: clicking search again closes */
+  right: calc(0.5rem + var(--scrollbar-width, 0px) + 1.9rem + 0.35rem);
   z-index: 2;
   display: flex;
   align-items: center;
-  gap: 0.35rem;
-  /* Exactly the search button's row: the X at the right end is that button, merged into the bar */
-  height: 1.9rem;
-  box-sizing: border-box;
-  padding: 0 0 0 0.35rem;
+  gap: 0.4rem;
+  padding: 0.35rem 0.5rem;
   border: 1px solid #888;
   border-radius: 4px;
   background: #2d2d2d;
@@ -716,8 +712,7 @@ label.console-action {
 .log-search input {
   flex: 1;
   min-width: 0;
-  height: 1.5rem;
-  box-sizing: border-box;
+  height: 1.9rem;
   padding: 0 0.5rem;
   border: 1px solid #666;
   border-radius: 4px;
@@ -736,8 +731,7 @@ label.console-action {
 
 .log-search button {
   width: 1.9rem;
-  /* Full bar height, so prev/next/X line up with the merged search button slot */
-  height: 100%;
+  height: 1.9rem;
   flex: 0 0 auto;
   padding: 0;
   border: 1px solid #666;
