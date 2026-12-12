@@ -237,12 +237,12 @@ watch(() => props.builds, (builds) => {
   display: grid;
   column-gap: 1rem;
   /* expand | # | status | duration | user | started | actions */
-  grid-template-columns: 2.5em max-content minmax(7em, max-content) minmax(5em, max-content) fit-content(14em) minmax(5.5em, 1fr) max-content;
+  grid-template-columns: 1.75em max-content minmax(7em, max-content) minmax(5em, max-content) fit-content(14em) minmax(5.5em, 1fr) max-content;
 }
 
 .build-list.with-job {
   /* expand | project | # | status | duration | user | started | actions */
-  grid-template-columns: 2.5em minmax(10em, 1fr) max-content minmax(7em, max-content) minmax(5em, max-content) fit-content(10em) minmax(5.5em, max-content) max-content;
+  grid-template-columns: 1.75em minmax(10em, 1fr) max-content minmax(7em, max-content) minmax(5em, max-content) fit-content(10em) minmax(5.5em, max-content) max-content;
 }
 
 /* Narrow lists drop columns instead of wrapping or overflowing: first the user, then the duration */
@@ -252,7 +252,7 @@ watch(() => props.builds, (builds) => {
 
 @container (max-width: 38em) {
   .build-list:not(.with-job) {
-    grid-template-columns: 2.5em max-content minmax(7em, max-content) minmax(5em, max-content) minmax(5.5em, 1fr) max-content;
+    grid-template-columns: 1.75em max-content minmax(7em, max-content) minmax(5em, max-content) minmax(5.5em, 1fr) max-content;
   }
 
   .build-list:not(.with-job) .build-user {
@@ -262,7 +262,7 @@ watch(() => props.builds, (builds) => {
 
 @container (max-width: 32em) {
   .build-list:not(.with-job) {
-    grid-template-columns: 2.5em max-content minmax(7em, max-content) minmax(5.5em, 1fr) max-content;
+    grid-template-columns: 1.75em max-content minmax(7em, max-content) minmax(5.5em, 1fr) max-content;
   }
 
   .build-list:not(.with-job) .build-duration {
@@ -272,7 +272,7 @@ watch(() => props.builds, (builds) => {
 
 @container (max-width: 52em) {
   .build-list.with-job {
-    grid-template-columns: 2.5em minmax(10em, 1fr) max-content minmax(7em, max-content) minmax(5em, max-content) minmax(5.5em, max-content) max-content;
+    grid-template-columns: 1.75em minmax(10em, 1fr) max-content minmax(7em, max-content) minmax(5em, max-content) minmax(5.5em, max-content) max-content;
   }
 
   .build-list.with-job .build-user {
@@ -282,7 +282,7 @@ watch(() => props.builds, (builds) => {
 
 @container (max-width: 48em) {
   .build-list.with-job {
-    grid-template-columns: 2.5em minmax(6em, 1fr) max-content minmax(7em, max-content) minmax(5.5em, max-content) max-content;
+    grid-template-columns: 1.75em minmax(6em, 1fr) max-content minmax(7em, max-content) minmax(5.5em, max-content) max-content;
   }
 
   .build-list.with-job .build-duration {
@@ -310,7 +310,8 @@ watch(() => props.builds, (builds) => {
   display: grid;
   grid-column: 1 / -1;
   grid-template-columns: subgrid;
-  padding: 0.5rem 0;
+  /* Chevron and action icon inset from the edges, text slightly indented */
+  padding: 0.5rem;
   border-bottom: 1px solid #ccc;
   align-items: center;
 }
@@ -477,6 +478,7 @@ watch(() => props.builds, (builds) => {
       "expand duration user start start";
     column-gap: 0.5rem;
     row-gap: 0.2rem;
+    padding-inline: 0.25rem;
   }
 
   .build-list.with-job .build-row {
@@ -510,7 +512,7 @@ watch(() => props.builds, (builds) => {
 
   /* Flush with the chevron: no wasted indent on mobile, smaller text */
   .build-list .build-log-row {
-    padding: 0;
+    padding: 0 0.25rem;
     font-size: 0.9rem;
   }
 
@@ -524,7 +526,7 @@ watch(() => props.builds, (builds) => {
   grid-column: 1 / -1;
   min-width: 0;
   background-color: #f9f9f9;
-  padding: 0 1rem 0 3.5rem;
+  padding: 0 1rem 0 3rem;
   border-bottom: 1px solid #ddd;
 }
 

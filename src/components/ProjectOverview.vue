@@ -273,7 +273,7 @@ onMounted(async () => {
   grid-template-columns: minmax(12rem, 1fr) 9em 6em 7em 7em 4em;
   column-gap: 1rem;
   align-items: center;
-  padding: 0.5rem 0.25rem;
+  padding: 0.5rem;
   border-bottom: 1px solid #ddd;
 }
 
@@ -386,13 +386,15 @@ onMounted(async () => {
     display: none;
   }
 
+  /* Same placement as the build list: name + status badge first, meta line below */
   .branch-row {
-    grid-template-columns: auto auto auto 1fr auto;
+    grid-template-columns: minmax(0, auto) auto 1fr auto;
     grid-template-areas:
-      "name name name name actions"
-      "status number duration started started";
-    column-gap: 0.75rem;
+      "name status . actions"
+      "number duration started started";
+    column-gap: 0.5rem;
     row-gap: 0.25rem;
+    padding-inline: 0.25rem;
   }
 
   .branch-name { grid-area: name; }
