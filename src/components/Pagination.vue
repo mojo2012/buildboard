@@ -77,6 +77,7 @@ function onPageSizeChange(event: Event) {
 <style scoped>
 .pagination {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 1rem;
@@ -86,7 +87,7 @@ function onPageSizeChange(event: Event) {
 }
 
 .range {
-  min-width: 9rem;
+  min-width: 0;
   text-align: left;
   font-variant-numeric: tabular-nums;
 }
