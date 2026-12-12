@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { mkdtemp, writeFile } from "node:fs/promises";
-import { createServer } from "node:http";
+import { createServer, type Server } from "node:http";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -11,17 +11,23 @@ const BASIC = `Basic ${Buffer.from(`matthias:${TOKEN}`).toString("base64")}`;
 
 /** A tiny Jenkins: /me, crumb issuer, an API endpoint and a redirecting action */
 function mockJenkins() {
-	const seen = [];
+	interface Seen {
+		method: string | undefined;
+		url: string | undefined;
+		authorization: string | undefined;
+		crumb: string | string[] | undefined;
+	}
+	const seen: Seen[] = [];
 	const server = createServer((req, res) => {
 		seen.push({ method: req.method, url: req.url, authorization: req.headers.authorization, crumb: req.headers["jenkins-crumb"] });
-		const json = (status, body) => {
+		const json = (status: number, body: unknown) => {
 			res.writeHead(status, { "Content-Type": "application/json" });
 			res.end(JSON.stringify(body));
 		};
 		if (req.headers.authorization !== BASIC) return json(401, {});
-		if (req.url.startsWith("/me/api/json")) return json(200, { id: "matthias", fullName: "Matthias" });
+		if (req.url?.startsWith("/me/api/json")) return json(200, { id: "matthias", fullName: "Matthias" });
 		if (req.url === "/crumbIssuer/api/json") return json(200, { crumbRequestField: "Jenkins-Crumb", crumb: "crumb-value" });
-		if (req.url.startsWith("/api/json")) return json(200, { jobs: [] });
+		if (req.url?.startsWith("/api/json")) return json(200, { jobs: [] });
 		if (req.url === "/job/x/build" && req.method === "POST") {
 			res.writeHead(302, { Location: "/job/x/" });
 			return res.end();
@@ -31,12 +37,14 @@ function mockJenkins() {
 	return { server, seen };
 }
 
-async function listen(server) {
-	await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
-	return `http://127.0.0.1:${server.address().port}`;
+async function listen(server: Server): Promise<string> {
+	await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+	const address = server.address();
+	if (!address || typeof address === "string") throw new Error("Server has no port");
+	return `http://127.0.0.1:${address.port}`;
 }
 
-async function setup(env = {}) {
+async function setup(env: Record<string, string> = {}) {
 	const jenkins = mockJenkins();
 	const jenkinsUrl = await listen(jenkins.server);
 	const staticDir = await mkdtemp(path.join(os.tmpdir(), "buildboard-static-"));
@@ -50,7 +58,7 @@ async function setup(env = {}) {
 	return { jenkins, jenkinsUrl, app, appUrl };
 }
 
-async function login(appUrl, host, apiToken = TOKEN) {
+async function login(appUrl: string, host: string, apiToken = TOKEN) {
 	return fetch(`${appUrl}/auth/login`, {
 		method: "POST",
 		headers: { "Content-Type": "application/json" },
@@ -83,15 +91,18 @@ test("login, session, proxy with auth and crumb, logout", async (t) => {
 	const response = await login(appUrl, jenkinsUrl);
 	assert.equal(response.status, 200);
 	const cookie = response.headers.get("set-cookie");
+	assert.ok(cookie);
 	assert.match(cookie, /HttpOnly/);
 	assert.match(cookie, /SameSite=Lax/);
 	const sessionCookie = cookie.split(";")[0];
-	const body = await response.json();
+	const body = (await response.json()) as { authenticated: boolean; host: string };
 	assert.equal(body.authenticated, true);
 	assert.equal(body.host, jenkinsUrl);
 	assert.ok(!JSON.stringify(body).includes(TOKEN), "token must not reach the browser");
 
-	const session = await (await fetch(`${appUrl}/auth/session`, { headers: { Cookie: sessionCookie } })).json();
+	const session = (await (await fetch(`${appUrl}/auth/session`, { headers: { Cookie: sessionCookie } })).json()) as {
+		username: string;
+	};
 	assert.equal(session.username, "matthias");
 
 	// API calls are proxied with the session's credentials
@@ -108,6 +119,7 @@ test("login, session, proxy with auth and crumb, logout", async (t) => {
 	assert.equal(build.status, 302);
 	assert.equal(build.headers.get("location"), "/jenkins/job/x/");
 	const post = jenkins.seen.find((entry) => entry.url === "/job/x/build");
+	assert.ok(post);
 	assert.equal(post.authorization, BASIC);
 	assert.equal(post.crumb, "crumb-value");
 
@@ -128,5 +140,5 @@ test("allowlist rejects other Jenkins hosts", async (t) => {
 	});
 	const response = await login(appUrl, jenkinsUrl);
 	assert.equal(response.status, 403);
-	assert.match((await response.json()).error, /not allowed/);
+	assert.match(((await response.json()) as { error: string }).error, /not allowed/);
 });

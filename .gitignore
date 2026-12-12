@@ -29,3 +29,4 @@ jenkins-plugin/work
 
 .env
 server/dist/
+*.tsbuildinfo

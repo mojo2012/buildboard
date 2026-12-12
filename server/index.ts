@@ -322,9 +322,11 @@ export function createStandaloneServer(options: StandaloneServerOptions = {}): S
 		const targetPath = url.pathname.slice("/jenkins".length) || "/";
 		const target = `${session.host}${targetPath}${url.search}`;
 
-		const headers: Record<string, string | string[]> = {};
+		const headers: Record<string, string> = {};
 		for (const [name, value] of Object.entries(req.headers)) {
-			if (value !== undefined && !HOP_BY_HOP.has(name) && name !== "authorization") headers[name] = value;
+			if (value !== undefined && !HOP_BY_HOP.has(name) && name !== "authorization") {
+				headers[name] = Array.isArray(value) ? value.join(", ") : value;
+			}
 		}
 		headers.authorization = basicAuth(session.username, session.token);
 		// Jenkins checks the crumb against the session that fetched it; the app fetches its own
@@ -333,7 +335,7 @@ export function createStandaloneServer(options: StandaloneServerOptions = {}): S
 			Object.assign(headers, await crumbHeaders(session));
 		}
 
-		let body: Buffer | undefined;
+		let body: Uint8Array | undefined;
 		if (req.method !== "GET" && req.method !== "HEAD") {
 			body = (await readBody(req, MAX_BODY_BYTES)) ?? undefined;
 			if (!body) return sendJson(res, 413, { error: "Request body too large." });
@@ -353,11 +355,11 @@ export function createStandaloneServer(options: StandaloneServerOptions = {}): S
 		}
 
 		const responseHeaders: Record<string, string> = {};
-		for (const [name, value] of response.headers.entries()) {
+		response.headers.forEach((value, name) => {
 			// fetch already decoded the body; Jenkins' cookies must not reach the browser
-			if (HOP_BY_HOP.has(name) || name === "set-cookie" || name === "content-encoding") continue;
+			if (HOP_BY_HOP.has(name) || name === "set-cookie" || name === "content-encoding") return;
 			responseHeaders[name] = value;
-		}
+		});
 		// Redirects back into the proxy, so the browser stays on this origin
 		const location = response.headers.get("location");
 		if (location) {
@@ -375,7 +377,12 @@ export function createStandaloneServer(options: StandaloneServerOptions = {}): S
 			res.end();
 			return;
 		}
-		for await (const chunk of response.body) res.write(chunk);
+		const reader = response.body.getReader();
+		for (;;) {
+			const { done, value } = await reader.read();
+			if (done) break;
+			res.write(value);
+		}
 		res.end();
 	}
 
