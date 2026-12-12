@@ -77,12 +77,15 @@ button:focus-visible {
   outline-offset: 1px;
 }
 
-/* Standard button, e.g. "Refresh"; .btn-primary for the main action of a view */
+/* Standard button, e.g. "Refresh"; .btn-primary for the main action of a view.
+   Same height as inputs and dropdowns, so they line up next to each other */
 .btn {
   display: inline-flex;
   align-items: center;
   gap: 0.4rem;
-  padding: 0.35rem 0.9rem;
+  box-sizing: border-box;
+  height: var(--control-height);
+  padding: 0 0.9rem;
   border: 1px solid #bbb;
   border-radius: 4px;
   background: white;
