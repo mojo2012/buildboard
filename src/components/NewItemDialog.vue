@@ -648,6 +648,7 @@ h3 {
 .stepper li.active .step-number {
   background: var(--primary-color);
   border-color: var(--primary-border-color);
+  color: var(--primary-text-color);
 }
 
 .stepper li.done button {

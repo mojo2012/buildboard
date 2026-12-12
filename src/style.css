@@ -3,6 +3,8 @@
   /* Primary color and header text: replaced by the colors of Jenkins' header theme, if it has
      one (see useBranding.ts); all variants below are derived from them */
   --primary-color: #ffcd1c;
+  /* Text on the primary color; useBranding.ts picks dark or light by contrast */
+  --primary-text-color: #333;
   --header-text-color: #333;
   --primary-color-light: color-mix(in srgb, var(--primary-color) 30%, white);
   /* Border of elements filled with the primary color, and its hover */
@@ -100,11 +102,11 @@ button:focus-visible {
   opacity: 0.5;
 }
 
-/* Filled with the primary color, so its text has the header's text color */
+/* Filled with the primary color, with the text color that contrasts with it */
 .btn-primary {
   background: var(--primary-color);
   border-color: var(--primary-border-color);
-  color: var(--header-text-color);
+  color: var(--primary-text-color);
   font-weight: 600;
 }
 
