@@ -52,4 +52,10 @@ const branding = useBranding();
   border-left: 1px solid color-mix(in srgb, var(--header-text-color) 25%, transparent);
   font-weight: bolder;
 }
+/* Mobile: no room for the server name next to the header icons */
+@media (max-width: 768px) {
+  .brand-title {
+    display: none;
+  }
+}
 </style>
