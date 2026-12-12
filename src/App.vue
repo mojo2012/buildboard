@@ -10,6 +10,7 @@ import UserMenu from '#app/components/UserMenu.vue';
 import { watchJobActivity } from '#app/composables/useActivity.ts';
 import { expandPathTo, itemTree as items, loadItemTree } from '#app/composables/useItemTree.ts';
 import { JENKINS_URL, useJenkinsApi } from '#app/composables/useJenkinsApi.ts';
+import { useBranding } from '#app/composables/useBranding.ts';
 import { useStandaloneAuth } from '#app/composables/useStandaloneAuth.ts';
 import { provideNavigationFilter } from '#app/composables/useNavigationFilter.ts';
 import { closeNewItemDialog, newItemDialog, openNewItemDialog } from '#app/composables/useNewItemDialog.ts';
@@ -21,6 +22,9 @@ import { RouterLink, RouterView, useRoute } from 'vue-router';
 
 let jenkins = useJenkinsApi();
 const route = useRoute();
+
+// Branding (colors) from the start, so the standalone login already uses them
+useBranding();
 
 // Standalone, the app only starts after login (the container then proxies Jenkins)
 const standaloneAuth = useStandaloneAuth();
