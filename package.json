@@ -10,7 +10,10 @@
     "dev": "vite dev",
     "build": "vue-tsc -b && vite build",
     "preview": "vite preview",
-    "build:plugin": "vue-tsc -b && vite build --mode plugin"
+    "build:plugin": "vue-tsc -b && vite build --mode plugin",
+    "build:standalone": "vue-tsc -b && vite build --mode standalone",
+    "start:standalone": "BUILDBOARD_MODE=standalone node server/index.mjs",
+    "test:standalone": "node --test server/index.test.mjs"
   },
   "dependencies": {
     "vue": "^3.5.13",

@@ -2,6 +2,7 @@
 import ActivityMenu from '#app/components/ActivityMenu.vue';
 import HeaderBrand from '#app/components/HeaderBrand.vue';
 import ItemContextMenu from '#app/components/ItemContextMenu.vue';
+import LoginView from '#app/components/LoginView.vue';
 import Navigation from '#app/components/Navigation.vue';
 import NewItemDialog from '#app/components/NewItemDialog.vue';
 import Spinner from '#app/components/Spinner.vue';
@@ -9,26 +10,45 @@ import UserMenu from '#app/components/UserMenu.vue';
 import { watchJobActivity } from '#app/composables/useActivity.ts';
 import { expandPathTo, itemTree as items, loadItemTree } from '#app/composables/useItemTree.ts';
 import { JENKINS_URL, useJenkinsApi } from '#app/composables/useJenkinsApi.ts';
+import { useStandaloneAuth } from '#app/composables/useStandaloneAuth.ts';
 import { provideNavigationFilter } from '#app/composables/useNavigationFilter.ts';
 import { closeNewItemDialog, newItemDialog, openNewItemDialog } from '#app/composables/useNewItemDialog.ts';
 import { SIDEBAR_MIN_WIDTH, useSidebar } from '#app/composables/useSidebar.ts';
-import { IS_PLUGIN, publicUrl } from '#app/config/runtime.ts';
+import { IS_PLUGIN, IS_STANDALONE, publicUrl } from '#app/config/runtime.ts';
 import { routeFullName } from '#app/routing/itemRoutes.ts';
-import { ref, useTemplateRef, watch } from 'vue';
+import { computed, ref, useTemplateRef, watch } from 'vue';
 import { RouterLink, RouterView, useRoute } from 'vue-router';
 
-const jenkins = useJenkinsApi();
+let jenkins = useJenkinsApi();
 const route = useRoute();
 
-// All folders, projects and branches (hierarchical)
-loadItemTree(jenkins).catch((ex) => console.error(ex));
+// Standalone, the app only starts after login (the container then proxies Jenkins)
+const standaloneAuth = useStandaloneAuth();
+const isAuthenticated = computed(() => !IS_STANDALONE || standaloneAuth.value?.authenticated === true);
+let appStarted = false;
+
+function startApp() {
+  if (appStarted) return;
+  appStarted = true;
+  // After a standalone login the API client was recreated for the connected Jenkins
+  jenkins = useJenkinsApi();
+  // All folders, projects and branches (hierarchical)
+  loadItemTree(jenkins).catch((ex) => console.error(ex));
+  if (!IS_PLUGIN) {
+    jenkins.getRootUrl().then((rootUrl) => (manageUrl.value = new URL('manage/', rootUrl).toString())).catch(() => undefined);
+  }
+}
+
+watch(isAuthenticated, (authenticated) => {
+  if (authenticated) startApp();
+}, { immediate: true });
 
 // The tree holds the status colors (blinking while a build runs): reload it when a build starts
 // or finishes anywhere. Changes close together (e.g. a scan starting many builds) cause one reload.
 let treeReload: ReturnType<typeof setTimeout> | undefined;
 watchJobActivity(() => true, () => {
   clearTimeout(treeReload);
-  treeReload = setTimeout(() => loadItemTree(jenkins).catch((ex) => console.error(ex)), 1000);
+  treeReload = setTimeout(() => { if (appStarted) loadItemTree(jenkins).catch((ex) => console.error(ex)); }, 1000);
 });
 
 // The item that is open (e.g. after loading a URL or opening a running build) is shown in the tree.
@@ -42,9 +62,6 @@ const sidebarPanel = useTemplateRef<HTMLElement>('sidebarPanel');
 
 // "Manage Jenkins" (cog in the header). On the dev server, Jenkins itself: the proxy URL would break its links
 const manageUrl = ref(new URL('manage/', JENKINS_URL).toString());
-if (!IS_PLUGIN) {
-  jenkins.getRootUrl().then((rootUrl) => (manageUrl.value = new URL('manage/', rootUrl).toString())).catch(() => undefined);
-}
 
 const navigationFilter = provideNavigationFilter(items, () => routeFullName(route));
 
@@ -59,6 +76,9 @@ watch([() => routeFullName(route), () => items.value.length > 0, sidebar.visible
 </script>
 
 <template>
+  <LoginView v-if="IS_STANDALONE && standaloneAuth && !standaloneAuth.authenticated" />
+  <Spinner v-else-if="IS_STANDALONE && !standaloneAuth" />
+  <template v-else>
   <header>
     <div class="header-left">
       <button type="button" class="header-button" @click="sidebar.toggle()"
@@ -136,6 +156,7 @@ watch([() => routeFullName(route), () => items.value.length > 0, sidebar.visible
   <NewItemDialog v-if="newItemDialog.open" :parent="newItemDialog.parent" :parent-locked="newItemDialog.parentLocked"
                  @close="closeNewItemDialog" />
   <ItemContextMenu />
+  </template>
 </template>
 
 <style scoped>

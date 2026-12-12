@@ -2,6 +2,8 @@
 import type { JenkinsUser } from '#app/api/JenkinsApi.ts';
 import { useDismiss } from '#app/composables/useDismiss.ts';
 import { useJenkinsApi } from '#app/composables/useJenkinsApi.ts';
+import { logoutStandalone } from '#app/composables/useStandaloneAuth.ts';
+import { IS_STANDALONE } from '#app/config/runtime.ts';
 import { errorMessage } from '#app/utils/errors.ts';
 import { computed, ref, useTemplateRef } from 'vue';
 
@@ -104,6 +106,10 @@ function close() {
             </a>
           </li>
         </ul>
+
+        <button v-if="IS_STANDALONE" type="button" class="logout-button" @click="logoutStandalone">
+          Log out
+        </button>
       </template>
     </div>
   </div>
@@ -220,6 +226,22 @@ ul {
   padding: 1rem;
   color: #777;
   text-align: center;
+}
+
+.logout-button {
+  display: block;
+  width: calc(100% - 1.5rem);
+  margin: 0.35rem 0.75rem 0.75rem;
+  padding: 0.5rem;
+  border: 1px solid var(--color-grey-dark);
+  border-radius: 0.4rem;
+  background: none;
+  font: inherit;
+  cursor: pointer;
+}
+
+.logout-button:hover {
+  background: var(--primary-background-color);
 }
 
 .dropdown-error {

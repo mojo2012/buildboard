@@ -19,6 +19,20 @@ export default defineConfig(({ mode }) => {
 		};
 	}
 
+	// `vite build --mode standalone`: the app for the Docker container (server/index.mjs serves
+	// it and proxies Jenkins after login, see README "Run standalone with Docker")
+	if (mode === "standalone") {
+		return {
+			plugins: [vue()],
+			// No .env values in the bundle: the credentials of the dev setup must not end up in the image
+			envPrefix: "BUILDBOARD_STANDALONE_",
+			build: {
+				outDir: "dist",
+				emptyOutDir: true,
+			},
+		};
+	}
+
 	return {
 		plugins: [vue()],
 		server: {
