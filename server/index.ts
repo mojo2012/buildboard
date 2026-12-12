@@ -7,11 +7,12 @@
  *   Browser -> this container -> Jenkins
  *
  * The user logs in with a Jenkins host, user name and API token. The token is
- * checked against Jenkins, then kept only in this process's memory, bound to
- * an httpOnly session cookie. It is never sent back to the browser and never
- * logged.
+ * checked against Jenkins, then bound to an httpOnly session cookie: kept in
+ * this process's memory by default, or (serverless hosting without a shared
+ * process, e.g. Vercel) encrypted into the cookie itself. It is never sent
+ * back to the browser in plain text and never logged.
  */
-import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { createReadStream } from "node:fs";
 import { stat } from "node:fs/promises";
 import { createServer as createHttpServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
@@ -69,6 +70,13 @@ export interface StandaloneServerOptions {
 	env?: NodeJS.ProcessEnv;
 	staticDir?: string;
 	quiet?: boolean;
+	/**
+	 * Where sessions live: "memory" (default, one long-running process) or
+	 * "cookie" (encrypted into the session cookie; for serverless hosting
+	 * where requests may hit different processes). Cookie sessions need
+	 * BUILDBOARD_SESSION_SECRET and cannot be revoked server-side on logout.
+	 */
+	sessionStore?: "memory" | "cookie";
 	/** Injectable for tests */
 	fetch?: typeof fetch;
 }
@@ -87,6 +95,10 @@ export function createStandaloneServer(options: StandaloneServerOptions = {}): S
 			env.BUILDBOARD_STATIC_DIR ??
 			path.join(serverDir, path.basename(serverDir) === "dist" ? "../.." : "..", "dist")
 	);
+	const cookieSessions = options.sessionStore === "cookie";
+	if (cookieSessions && !env.BUILDBOARD_SESSION_SECRET) {
+		throw new Error("BUILDBOARD_SESSION_SECRET must be set for cookie sessions.");
+	}
 	const sessionSecret = env.BUILDBOARD_SESSION_SECRET || randomBytes(32).toString("hex");
 	if (!env.BUILDBOARD_SESSION_SECRET && !options.quiet) {
 		console.warn("BUILDBOARD_SESSION_SECRET is not set; sessions will not survive a restart.");
@@ -105,6 +117,27 @@ export function createStandaloneServer(options: StandaloneServerOptions = {}): S
 		return createHmac("sha256", sessionSecret).update(sessionId).digest("base64url");
 	}
 
+	/** Cookie sessions: the whole session, AES-256-GCM encrypted with the secret */
+	function encryptSession(session: Session): string {
+		const key = createHash("sha256").update(sessionSecret).digest();
+		const iv = randomBytes(12);
+		const cipher = createCipheriv("aes-256-gcm", key, iv);
+		const data = Buffer.concat([cipher.update(JSON.stringify(session), "utf8"), cipher.final()]);
+		return [iv, cipher.getAuthTag(), data].map((part) => part.toString("base64url")).join(".");
+	}
+
+	function decryptSession(value: string): Session | null {
+		try {
+			const [iv, tag, data] = value.split(".").map((part) => Buffer.from(part, "base64url"));
+			const key = createHash("sha256").update(sessionSecret).digest();
+			const decipher = createDecipheriv("aes-256-gcm", key, iv);
+			decipher.setAuthTag(tag);
+			return JSON.parse(Buffer.concat([decipher.update(data), decipher.final()]).toString("utf8")) as Session;
+		} catch {
+			return null;
+		}
+	}
+
 	function sessionFromRequest(req: IncomingMessage): (Session & { id: string }) | null {
 		const cookie = (req.headers.cookie ?? "")
 			.split(";")
@@ -116,6 +149,11 @@ export function createStandaloneServer(options: StandaloneServerOptions = {}): S
 			value = decodeURIComponent(cookie.slice(SESSION_COOKIE.length + 1));
 		} catch {
 			return null;
+		}
+		if (cookieSessions) {
+			const session = decryptSession(value);
+			if (!session || session.expiresAt < Date.now()) return null;
+			return { id: value, ...session };
 		}
 		const dot = value.lastIndexOf(".");
 		if (dot < 1) return null;
@@ -139,7 +177,7 @@ export function createStandaloneServer(options: StandaloneServerOptions = {}): S
 
 	function sessionCookie(req: IncomingMessage, id: string | null, maxAgeSeconds: number): string {
 		const parts = [
-			`${SESSION_COOKIE}=${encodeURIComponent(id ? `${id}.${sign(id)}` : "")}`,
+			`${SESSION_COOKIE}=${encodeURIComponent(id ? (cookieSessions ? id : `${id}.${sign(id)}`) : "")}`,
 			"Path=/",
 			"HttpOnly",
 			"SameSite=Lax",
@@ -268,7 +306,6 @@ export function createStandaloneServer(options: StandaloneServerOptions = {}): S
 			});
 		}
 
-		const id = randomBytes(32).toString("base64url");
 		const session: Session = {
 			host,
 			rootPath: new URL(host).pathname.replace(/\/$/, ""),
@@ -277,7 +314,8 @@ export function createStandaloneServer(options: StandaloneServerOptions = {}): S
 			crumb: null,
 			expiresAt: Date.now() + SESSION_TTL_MS,
 		};
-		sessions.set(id, session);
+		const id = cookieSessions ? encryptSession(session) : randomBytes(32).toString("base64url");
+		if (!cookieSessions) sessions.set(id, session);
 		sendJson(res, 200, sessionInfo({ ...session, username: me.id ?? username }), {
 			"Set-Cookie": sessionCookie(req, id, SESSION_TTL_MS / 1000),
 		});

@@ -103,6 +103,17 @@ Jenkins calls (`/jenkins/`) and the app all share that one port — no separate 
 The login always goes to the Buildboard backend, never directly to the entered Jenkins host —
 the backend checks the token there and proxies.
 
+### Deploy standalone on Vercel
+
+The standalone app also runs on Vercel: the static build plus one serverless function
+([api/index.ts](api/index.ts), wired up in [vercel.json](vercel.json)) that handles login and the
+Jenkins proxy. Import this repository as a Vercel project and set the environment variable
+`BUILDBOARD_SESSION_SECRET` to a long random value (required there; optionally also
+`BUILDBOARD_JENKINS_HOST` and `BUILDBOARD_ALLOWED_HOSTS`). Because serverless requests may hit
+different processes, sessions are encrypted into the session cookie instead of kept in memory, so
+logout clears the cookie but cannot revoke it server-side. Jenkins must be reachable from Vercel
+over the internet — a Jenkins that only exists in your LAN/VPN needs the Docker variant instead.
+
 ### Run the dev server
 
 1. Install the dependencies:

@@ -1,0 +1,23 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "buildCommand": "npm run build:standalone",
+  "outputDirectory": "dist",
+  "rewrites": [
+    {
+      "source": "/auth/:path*",
+      "destination": "/api/index?__route=/auth/:path*"
+    },
+    {
+      "source": "/jenkins/:path*",
+      "destination": "/api/index?__route=/jenkins/:path*"
+    },
+    {
+      "source": "/healthz",
+      "destination": "/api/index?__route=/healthz"
+    },
+    {
+      "source": "/(.*)",
+      "destination": "/index.html"
+    }
+  ]
+}
