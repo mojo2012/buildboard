@@ -6,10 +6,10 @@
  */
 
 /** Served by the Jenkins plugin: uses the browser's Jenkins session instead of an API token */
-export const IS_PLUGIN = import.meta.env.MODE === "plugin";
+export const IS_PLUGIN = import.meta.env.VITE_JENKINS_MODE === "plugin";
 
 /** Served by the standalone container: login mask, then the container proxies Jenkins */
-export const IS_STANDALONE = import.meta.env.MODE === "standalone";
+export const IS_STANDALONE = import.meta.env.VITE_JENKINS_MODE === "standalone";
 
 /**
  * Path the app is served at: "/" on the dev server and standalone; in the plugin e.g. "/ui/" or
