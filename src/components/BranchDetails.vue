@@ -471,11 +471,11 @@ watch(() => props.builds, (builds) => {
 
   .build-row {
     display: grid;
-    grid-template-columns: 2em auto auto auto 1fr;
+    grid-template-columns: 1.25rem auto auto auto 1fr;
     grid-template-areas:
       "expand number result result actions"
       "expand duration user start start";
-    column-gap: 0.75rem;
+    column-gap: 0.5rem;
     row-gap: 0.2rem;
   }
 
@@ -503,9 +503,14 @@ watch(() => props.builds, (builds) => {
     font-size: 0.9em;
   }
 
-  /* Flush with the build number, like on desktop (expand column + gap), smaller text */
+  .expand-btn {
+    width: 1.25rem;
+    height: 1.25rem;
+  }
+
+  /* Flush with the chevron: no wasted indent on mobile, smaller text */
   .build-list .build-log-row {
-    padding: 0 0 0 2.75rem;
+    padding: 0;
     font-size: 0.9rem;
   }
 
