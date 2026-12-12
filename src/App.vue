@@ -91,7 +91,7 @@ watch([() => routeFullName(route), () => items.value.length > 0, sidebar.visible
 
 <template>
   <LoginView v-if="IS_STANDALONE && standaloneAuth && !standaloneAuth.authenticated" />
-  <Spinner v-else-if="IS_STANDALONE && !standaloneAuth" />
+  <div v-else-if="IS_STANDALONE && !standaloneAuth" class="app-loading"><Spinner /></div>
   <template v-else>
   <header>
     <div class="header-left">
@@ -164,9 +164,9 @@ watch([() => routeFullName(route), () => items.value.length > 0, sidebar.visible
       </main>
     </div>
   </template>
-  <template v-else>
-    <Spinner></Spinner>
-  </template>
+  <!-- Until the Jenkins data is there: the content spinner, centered over the full width
+       (the sidebar only appears with the item tree) -->
+  <div v-else class="app-loading"><Spinner /></div>
 
   <NewItemDialog v-if="newItemDialog.open" :parent="newItemDialog.parent" :parent-locked="newItemDialog.parentLocked"
                  @close="closeNewItemDialog" />
@@ -213,6 +213,16 @@ header {
   display: flex;
   align-items: center;
   gap: 0.25rem;
+}
+
+/* Centered spinner while the app loads (session check, then the Jenkins item tree) */
+.app-loading {
+  box-sizing: border-box;
+  height: 100vh;
+  padding-top: var(--header-height);
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .layout {
