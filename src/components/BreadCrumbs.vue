@@ -40,6 +40,11 @@ const crumbColor = computed(() => props.color || '#000000')
 
 <style scoped>
 .breadcrumbs {
+  /* Stays at the top of the content area while the page scrolls */
+  position: sticky;
+  top: 0;
+  z-index: 2;
+
   height: 2rem;
   min-height: 2rem;
   max-height: 2rem;
