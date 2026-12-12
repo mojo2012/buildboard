@@ -180,7 +180,7 @@ const jobOf = (build: JenkinsBuild): string => fullNameFromUrl(build.url);
 
 const buildTabs: TabDefinition[] = [
   { id: 'details', label: 'Details' },
-  { id: 'console', label: 'Console Output' },
+  { id: 'console', label: 'Log' },
   { id: 'parameters', label: 'Parameters' },
 ];
 
@@ -503,8 +503,14 @@ watch(() => props.builds, (builds) => {
     font-size: 0.9em;
   }
 
-  .build-log-row {
-    padding: 0 0.25rem;
+  /* Flush with the build number, like on desktop (expand column + gap), smaller text */
+  .build-list .build-log-row {
+    padding: 0 0 0 2.75rem;
+    font-size: 0.9rem;
+  }
+
+  .build-log-row :deep(.tab-button) {
+    padding: 0.4rem 0.6rem;
   }
 }
 
