@@ -389,9 +389,7 @@ onMounted(async () => {
   /* Same placement as the build list: name + status badge first, meta line below */
   .branch-row {
     grid-template-columns: minmax(0, auto) auto 1fr auto;
-    grid-template-areas:
-      "name status . actions"
-      "number duration started started";
+    grid-template-areas: "name status started actions";
     column-gap: 0.5rem;
     row-gap: 0.25rem;
     padding-inline: 0.25rem;
@@ -405,8 +403,13 @@ onMounted(async () => {
   .started { grid-area: started; }
   .actions { grid-area: actions; }
 
+  /* No build number or duration on mobile; the age sits left of the action */
   .build-number,
   .duration,
+  .scan-log {
+    display: none;
+  }
+
   .started {
     color: #666;
     font-size: 0.9em;

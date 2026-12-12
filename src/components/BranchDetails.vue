@@ -472,10 +472,10 @@ watch(() => props.builds, (builds) => {
 
   .build-row {
     display: grid;
-    grid-template-columns: 1.25rem auto auto auto 1fr;
+    grid-template-columns: 1.25rem auto auto 1fr auto;
     grid-template-areas:
-      "expand number result result actions"
-      "expand duration user start start";
+      "expand number result start actions"
+      "expand duration user user user";
     column-gap: 0.5rem;
     row-gap: 0.2rem;
     padding-inline: 0.25rem;
@@ -483,8 +483,8 @@ watch(() => props.builds, (builds) => {
 
   .build-list.with-job .build-row {
     grid-template-areas:
-      "expand job job job actions"
-      "expand number result duration start";
+      "expand job job start actions"
+      "expand number result duration duration";
   }
 
   .build-expand { grid-area: expand; }
