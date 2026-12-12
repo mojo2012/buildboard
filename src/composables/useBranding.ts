@@ -28,9 +28,6 @@ export function useBranding() {
 				logoUrl: publicUrl("favicon.svg"),
 				headerBackground: "#1b1b6b",
 				headerColor: "#fdf3dd",
-				// The turquoise of the icon's pipeline: buttons and highlights in it,
-				// the dark blue stays the header's color
-				primaryColor: "#14b8c4",
 			};
 		} else {
 		useJenkinsApi()
