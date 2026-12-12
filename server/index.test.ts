@@ -44,7 +44,7 @@ async function listen(server: Server): Promise<string> {
 	return `http://127.0.0.1:${address.port}`;
 }
 
-async function setup(env: Record<string, string> = {}) {
+async function setup(env: Record<string, string> = {}, options: { sessionStore?: "memory" | "cookie" } = {}) {
 	const jenkins = mockJenkins();
 	const jenkinsUrl = await listen(jenkins.server);
 	const staticDir = await mkdtemp(path.join(os.tmpdir(), "buildboard-static-"));
@@ -52,6 +52,7 @@ async function setup(env: Record<string, string> = {}) {
 	const app = createStandaloneServer({
 		staticDir,
 		quiet: true,
+		...options,
 		env: { BUILDBOARD_SESSION_SECRET: "test-secret", ...env },
 	});
 	const appUrl = await listen(app);
@@ -141,4 +142,31 @@ test("allowlist rejects other Jenkins hosts", async (t) => {
 	const response = await login(appUrl, jenkinsUrl);
 	assert.equal(response.status, 403);
 	assert.match(((await response.json()) as { error: string }).error, /not allowed/);
+});
+
+test("cookie sessions work across server instances (serverless)", async (t) => {
+	const first = await setup({}, { sessionStore: "cookie" });
+	const second = await setup({}, { sessionStore: "cookie" });
+	t.after(() => {
+		first.app.close();
+		first.jenkins.server.close();
+		second.app.close();
+		second.jenkins.server.close();
+	});
+
+	const response = await login(first.appUrl, first.jenkinsUrl);
+	assert.equal(response.status, 200);
+	const cookie = response.headers.get("set-cookie");
+	assert.ok(cookie);
+	assert.ok(!cookie.includes(TOKEN), "token must not be readable in the cookie");
+	const sessionCookie = cookie.split(";")[0];
+
+	// Another instance (same secret) accepts the session and proxies
+	const session = (await (
+		await fetch(`${second.appUrl}/auth/session`, { headers: { Cookie: sessionCookie } })
+	).json()) as { authenticated: boolean; username: string };
+	assert.equal(session.authenticated, true);
+	assert.equal(session.username, "matthias");
+	const api = await fetch(`${second.appUrl}/jenkins/api/json`, { headers: { Cookie: sessionCookie } });
+	assert.equal(api.status, 200);
 });

@@ -18,6 +18,7 @@
     "noFallthroughCasesInSwitch": true
   },
   "include": [
-    "server/**/*.ts"
+    "server/**/*.ts",
+    "api/**/*.ts"
   ]
 }
