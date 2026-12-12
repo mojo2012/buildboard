@@ -377,6 +377,41 @@ onMounted(async () => {
   margin-left: -2px;
 }
 
+/*
+ * Mobile: stacked rows instead of wide columns (no horizontal scrolling).
+ * Branch name and action first, status and the rest as a meta line below.
+ */
+@media (max-width: 768px) {
+  .branch-header {
+    display: none;
+  }
+
+  .branch-row {
+    grid-template-columns: auto auto auto 1fr auto;
+    grid-template-areas:
+      "name name name name actions"
+      "status number duration started started";
+    column-gap: 0.75rem;
+    row-gap: 0.25rem;
+  }
+
+  .branch-name { grid-area: name; }
+  .branch-row > div:nth-child(2) { grid-area: status; }
+  .build-number { grid-area: number; }
+  .scan-log { grid-area: number; }
+  .duration { grid-area: duration; }
+  .started { grid-area: started; }
+  .actions { grid-area: actions; }
+
+  .build-number,
+  .duration,
+  .started {
+    color: #666;
+    font-size: 0.9em;
+    align-self: center;
+  }
+}
+
 .overview-error {
   color: var(--color-error);
   text-align: center;

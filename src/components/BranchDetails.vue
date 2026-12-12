@@ -454,6 +454,60 @@ watch(() => props.builds, (builds) => {
   pointer-events: none;
 }
 
+/*
+ * Narrow (mobile): no columns side by side and no horizontal scrolling. Each build
+ * becomes a stacked row: the project (or build number and status) first, the rest
+ * as a quieter meta line below it. The column header goes away.
+ */
+@container (max-width: 40em) {
+  .build-list,
+  .build-list.with-job {
+    display: block;
+  }
+
+  .build-header {
+    display: none;
+  }
+
+  .build-row {
+    display: grid;
+    grid-template-columns: 2em auto auto auto 1fr;
+    grid-template-areas:
+      "expand number result result actions"
+      "expand duration user start start";
+    column-gap: 0.75rem;
+    row-gap: 0.2rem;
+  }
+
+  .build-list.with-job .build-row {
+    grid-template-areas:
+      "expand job job job actions"
+      "expand number result duration start";
+  }
+
+  .build-expand { grid-area: expand; }
+  .build-job { grid-area: job; }
+  .build-number { grid-area: number; }
+  .build-result { grid-area: result; }
+  .build-duration { grid-area: duration; display: flex; }
+  .build-user { grid-area: user; display: block; }
+  .build-start { grid-area: start; text-align: right; }
+  .build-actions { grid-area: actions; }
+
+  /* The meta line is quieter than the first line */
+  .build-list.with-job .build-number,
+  .build-duration,
+  .build-user,
+  .build-start {
+    color: #666;
+    font-size: 0.9em;
+  }
+
+  .build-log-row {
+    padding: 0 0.25rem;
+  }
+}
+
 /* The expanded build spans the whole width of the list's grid */
 .build-log-row {
   grid-column: 1 / -1;

@@ -900,4 +900,11 @@ input.short {
   margin-left: 0;
 }
 
+/* Mobile: label above the control instead of beside it */
+@media (max-width: 768px) {
+  .field {
+    grid-template-columns: 1fr;
+    row-gap: 0.25rem;
+  }
+}
 </style>
