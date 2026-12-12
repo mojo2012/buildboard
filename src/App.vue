@@ -27,6 +27,15 @@ const standaloneAuth = useStandaloneAuth();
 const isAuthenticated = computed(() => !IS_STANDALONE || standaloneAuth.value?.authenticated === true);
 let appStarted = false;
 
+// Number of recent builds, shown next to "Recent builds" in the sidebar
+const recentBuildCount = ref<number | null>(null);
+
+function loadRecentBuildCount() {
+  jenkins.getRecentBuilds(25)
+    .then((builds) => (recentBuildCount.value = builds.length))
+    .catch(() => undefined);
+}
+
 function startApp() {
   if (appStarted) return;
   appStarted = true;
@@ -34,6 +43,7 @@ function startApp() {
   jenkins = useJenkinsApi();
   // All folders, projects and branches (hierarchical)
   loadItemTree(jenkins).catch((ex) => console.error(ex));
+  loadRecentBuildCount();
   if (!IS_PLUGIN) {
     jenkins.getRootUrl().then((rootUrl) => (manageUrl.value = new URL('manage/', rootUrl).toString())).catch(() => undefined);
   }
@@ -48,7 +58,7 @@ watch(isAuthenticated, (authenticated) => {
 let treeReload: ReturnType<typeof setTimeout> | undefined;
 watchJobActivity(() => true, () => {
   clearTimeout(treeReload);
-  treeReload = setTimeout(() => { if (appStarted) loadItemTree(jenkins).catch((ex) => console.error(ex)); }, 1000);
+  treeReload = setTimeout(() => { if (appStarted) { loadItemTree(jenkins).catch((ex) => console.error(ex)); loadRecentBuildCount(); } }, 1000);
 });
 
 // The item that is open (e.g. after loading a URL or opening a running build) is shown in the tree.
@@ -125,6 +135,7 @@ watch([() => routeFullName(route), () => items.value.length > 0, sidebar.visible
         <RouterLink :to="{ name: 'home' }" class="home-link" :class="{ 'item-selected': route.name === 'home' }">
           <img :src="publicUrl('icons/recent-builds.svg')" width="16" height="16" alt="" />
           <span>Recent builds</span>
+          <span v-if="recentBuildCount !== null" class="recent-count" :title="`${recentBuildCount} recent builds`">{{ recentBuildCount }}</span>
         </RouterLink>
         <p v-if="navigationFilter.isActive.value && navigationFilter.matchCount.value === 0" class="no-matches">No matches.</p>
         <Navigation :items="items" />
@@ -335,6 +346,18 @@ aside > * {
 
 .home-link.item-selected {
   font-weight: bold;
+}
+
+.recent-count {
+  margin-left: auto;
+  margin-right: 0.5rem;
+  padding: 0 0.45rem;
+  border-radius: 999px;
+  background: var(--primary-background-color);
+  color: var(--color-muted);
+  font-size: 0.8rem;
+  font-weight: normal;
+  line-height: 1.4;
 }
 
 .no-matches {

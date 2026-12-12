@@ -75,7 +75,9 @@ docker compose up -d --build
 Then open http://localhost:8080. The login mask asks for the Jenkins host, your user name and an
 API token (in Jenkins: your user → *Security* → *API Token*; no password login). Recently used
 hosts are remembered in the browser and offered in the host field, so you can switch between
-several Jenkins instances. Log out through the user menu in the header.
+several Jenkins instances. Log out through the user menu in the header. Standalone, the header
+shows Buildboard's own icon and colors and the connected Jenkins server, instead of Jenkins'
+branding.
 
 The container proxies every Jenkins API call (`Browser → Buildboard container → Jenkins`), so the
 token is checked by the container, kept only in its memory and never stored in the browser. The
