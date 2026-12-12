@@ -311,6 +311,9 @@ const canScroll = ref(false);
 function updateCanScroll() {
   const el = logElement.value;
   canScroll.value = !!el && el.scrollHeight > el.clientHeight + 1;
+  // Overlay scrollbars (mobile) take no width, classic ones (desktop) do:
+  // the buttons measure their right offset from the scrollbar's inner edge
+  el?.parentElement?.style.setProperty('--scrollbar-width', `${el.offsetWidth - el.clientWidth}px`);
 }
 
 // Content changes re-render the component; width changes (window resize) don't
@@ -640,8 +643,8 @@ label.console-action {
 
 .console-jump {
   position: absolute;
-  top: 0.4rem;
-  right: 1.1rem;
+  top: 0.5rem;
+  right: calc(0.5rem + var(--scrollbar-width, 0px));
   z-index: 1;
   display: flex;
   flex-direction: column;
@@ -691,9 +694,9 @@ label.console-action {
 /* Search bar over the full width of the log frame */
 .log-search {
   position: absolute;
-  top: 0.4rem;
-  left: 0.4rem;
-  right: 0.4rem;
+  top: 0.5rem;
+  left: 0.5rem;
+  right: calc(0.5rem + var(--scrollbar-width, 0px));
   z-index: 2;
   display: flex;
   align-items: center;
