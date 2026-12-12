@@ -246,6 +246,7 @@ button:focus-visible {
 
 .view {
   flex: 1 0 auto;
+  min-width: 0;
   display: flex;
   flex-direction: column;
 }
