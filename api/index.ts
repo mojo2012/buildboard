@@ -10,6 +10,9 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { createStandaloneServer } from "../server/index.js";
 
+// Behind Vercel's HTTPS edge: mark the session cookie Secure
+process.env.BUILDBOARD_TRUST_PROXY ??= "1";
+
 const server = createStandaloneServer({ sessionStore: "cookie", quiet: true });
 
 export default function handler(req: IncomingMessage, res: ServerResponse): void {
