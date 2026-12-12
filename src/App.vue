@@ -72,6 +72,10 @@ watch([() => items.value.length > 0, () => routeFullName(route)], ([, fullName])
 }, { immediate: true });
 
 const sidebar = useSidebar();
+
+// Mobile: the sidebar is a full-width overlay and closes when navigating somewhere;
+// expanding items with the chevrons does not navigate, so it stays open then
+watch(() => route.fullPath, () => sidebar.closeOnMobile());
 const sidebarPanel = useTemplateRef<HTMLElement>('sidebarPanel');
 
 // "Manage Jenkins" (cog in the header). On the dev server, Jenkins itself: the proxy URL would break its links
@@ -122,7 +126,7 @@ watch([() => routeFullName(route), () => items.value.length > 0, sidebar.visible
   </header>
 
   <template v-if="items.length > 0">
-    <div class="layout" :class="{ resizing: sidebar.isResizing.value }">
+    <div class="layout" :class="{ resizing: sidebar.isResizing.value, 'sidebar-open': sidebar.visible.value }">
       <!-- v-show keeps the tree state (expanded items) while hidden -->
       <aside v-show="sidebar.visible.value" id="sidebar" ref="sidebarPanel" :style="{ width: sidebar.width.value + 'px' }">
         <div class="tree-filter">
@@ -223,6 +227,18 @@ header {
   display: flex;
   align-items: center;
   justify-content: center;
+}
+
+/* Mobile: the open sidebar takes the whole page width, the content waits behind it */
+@media (max-width: 768px) {
+  .layout.sidebar-open aside {
+    width: 100% !important;
+    flex: 1 1 auto;
+  }
+  .layout.sidebar-open main,
+  .layout .resize-handle {
+    display: none;
+  }
 }
 
 .layout {
