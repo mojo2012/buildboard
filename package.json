@@ -8,13 +8,13 @@
   },
   "scripts": {
     "dev": "vite dev",
-    "dev:standalone": "PORT=3010 BUILDBOARD_MODE=standalone BUILDBOARD_DEV=1 node server/index.mjs",
+    "dev:standalone": "PORT=3010 BUILDBOARD_MODE=standalone BUILDBOARD_DEV=1 tsx server/index.ts",
     "build": "vue-tsc -b && vite build",
     "preview": "vite preview",
     "build:plugin": "vue-tsc -b && vite build --mode plugin",
-    "build:standalone": "vue-tsc -b && vite build --mode standalone",
-    "start:standalone": "PORT=8090 BUILDBOARD_MODE=standalone node server/index.mjs",
-    "test:standalone": "PORT=8090 node --test server/index.test.mjs"
+    "build:standalone": "vue-tsc -b && vite build --mode standalone && tsc -p tsconfig.server.json",
+    "start:standalone": "PORT=8090 BUILDBOARD_MODE=standalone node server/dist/index.js",
+    "test:standalone": "tsx --test server/index.test.ts"
   },
   "dependencies": {
     "vue": "^3.5.13",

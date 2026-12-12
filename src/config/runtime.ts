@@ -1,7 +1,7 @@
 /**
  * Where the app runs: the dev server (Vite proxy, credentials from .env.local), inside Jenkins
  * as plugin (built with `vite build --mode plugin`, see jenkins-plugin/), or standalone in a
- * Docker container (built with `vite build --mode standalone`, served by server/index.mjs,
+ * Docker container (built with `vite build --mode standalone`, served by server/index.ts,
  * which proxies Jenkins and holds the API token in a server-side session).
  */
 

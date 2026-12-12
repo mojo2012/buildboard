@@ -28,3 +28,4 @@ jenkins-plugin/target
 jenkins-plugin/work
 
 .env
+server/dist/

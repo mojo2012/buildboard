@@ -19,7 +19,7 @@ export default defineConfig(({ mode }): UserConfig => {
 		};
 	}
 
-	// `vite build --mode standalone`: the app for the Docker container (server/index.mjs serves
+	// `vite build --mode standalone`: the app for the Docker container (server/index.ts serves
 	// it and proxies Jenkins after login, see README "Run standalone with Docker")
 	if (mode === "standalone") {
 		// `npm run dev:standalone` runs this config inside the standalone server
