@@ -8,7 +8,7 @@
   },
   "scripts": {
     "dev": "vite dev",
-    "dev:standalone": "vite dev --mode standalone",
+    "dev:standalone": "PORT=3010 BUILDBOARD_MODE=standalone BUILDBOARD_DEV=1 node server/index.mjs",
     "build": "vue-tsc -b && vite build",
     "preview": "vite preview",
     "build:plugin": "vue-tsc -b && vite build --mode plugin",

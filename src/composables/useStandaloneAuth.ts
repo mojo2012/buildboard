@@ -36,7 +36,7 @@ async function authRequest(path: string, init?: RequestInit): Promise<Standalone
 		throw new Error(
 			data.error ??
 				(response.status === 404
-					? "Standalone server not reachable: start the container (docker compose up) or use npm run dev:standalone with the backend running."
+					? "Standalone server not reachable: start the container (docker compose up) or run npm run dev:standalone."
 					: `Login failed (HTTP ${response.status}).`)
 		);
 	}

@@ -22,9 +22,10 @@ export default defineConfig(({ mode }): UserConfig => {
 	// `vite build --mode standalone`: the app for the Docker container (server/index.mjs serves
 	// it and proxies Jenkins after login, see README "Run standalone with Docker")
 	if (mode === "standalone") {
-		// The standalone server (container or `npm run start:standalone`) that holds the
-		// session and proxies Jenkins; the dev server forwards /auth and /jenkins to it,
-		// so login works with hot reload too (`npm run dev:standalone`)
+		// `npm run dev:standalone` runs this config inside the standalone server
+		// (Vite middleware mode, same port). The proxy below only matters when Vite
+		// is started on its own (`vite dev --mode standalone`): then /auth and
+		// /jenkins go to the separately running backend.
 		const backend = process.env.BUILDBOARD_STANDALONE_BACKEND ?? "http://localhost:8090";
 		return {
 			plugins: [vue()],

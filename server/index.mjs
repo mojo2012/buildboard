@@ -354,7 +354,11 @@ export function createStandaloneServer(options = {}) {
 		createReadStream(target).pipe(res);
 	}
 
-	return createHttpServer(async (req, res) => {
+	// In dev mode (npm run dev:standalone) Vite serves the frontend from source
+	// through this same server, with hot reload; see attachVite below
+	let vite;
+
+	const server = createHttpServer(async (req, res) => {
 		try {
 			const url = new URL(req.url ?? "/", "http://buildboard.local");
 			if (url.pathname === "/healthz") return sendJson(res, 200, { ok: true });
@@ -362,6 +366,7 @@ export function createStandaloneServer(options = {}) {
 			if (url.pathname === "/auth/session" && req.method === "GET") return handleSession(req, res);
 			if (url.pathname === "/auth/logout" && req.method === "POST") return handleLogout(req, res);
 			if (url.pathname === "/jenkins" || url.pathname.startsWith("/jenkins/")) return await handleProxy(req, res, url);
+			if (vite) return vite.middlewares(req, res, () => res.writeHead(404).end("Not found"));
 			if (req.method === "GET" || req.method === "HEAD") return await handleStatic(req, res, url);
 			res.writeHead(405).end("Method not allowed");
 		} catch (error) {
@@ -370,6 +375,25 @@ export function createStandaloneServer(options = {}) {
 			else res.end();
 		}
 	});
+
+	/**
+	 * Dev mode: loads Vite (a dev dependency, imported lazily so the container
+	 * never needs it) in middleware mode on this server. The frontend then comes
+	 * from source with hot reload on the same port as /auth and /jenkins, so one
+	 * command (npm run dev:standalone) runs everything. Debugging works as with
+	 * the plain Vite dev server (source maps, Vue devtools).
+	 */
+	server.attachVite = async () => {
+		const { createServer: createViteServer } = await import("vite");
+		vite = await createViteServer({
+			mode: "standalone",
+			appType: "spa",
+			server: { middlewareMode: true, hmr: { server } },
+		});
+		return vite;
+	};
+
+	return server;
 }
 
 function basicAuth(username, apiToken) {
@@ -430,7 +454,9 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.a
 		process.exit(1);
 	}
 	const port = Number(process.env.PORT ?? 8080);
-	createStandaloneServer().listen(port, process.env.HOST ?? "0.0.0.0", () => {
+	const server = createStandaloneServer();
+	if (process.env.BUILDBOARD_DEV) await server.attachVite();
+	server.listen(port, process.env.HOST ?? "0.0.0.0", () => {
 		console.log(`Buildboard standalone is listening on port ${port}.`);
 	});
 }

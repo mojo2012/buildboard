@@ -96,11 +96,12 @@ Configuration is through environment variables (see [docker-compose.yml](docker-
 | `PORT` | Port the container listens on (default `8080`) |
 
 Without Docker, the same server runs with `npm run build:standalone` followed by
-`npm run start:standalone`. For development with hot reload, keep that backend (or the container)
-running and start `npm run dev:standalone`: the dev server on http://localhost:3010 forwards the
-login (`/auth/`) and Jenkins calls (`/jenkins/`) to the backend on http://localhost:8090
-(override with `BUILDBOARD_STANDALONE_BACKEND`). The login always goes to the Buildboard backend,
-never directly to the entered Jenkins host — the backend checks the token there and proxies.
+`npm run start:standalone`. For development, one command is enough: `npm run dev:standalone`
+starts the standalone server on http://localhost:3010 and serves the frontend from source
+through Vite in the same process (hot reload and source maps included), so login (`/auth/`),
+Jenkins calls (`/jenkins/`) and the app all share that one port — no separate backend needed.
+The login always goes to the Buildboard backend, never directly to the entered Jenkins host —
+the backend checks the token there and proxies.
 
 ### Run the dev server
 
@@ -133,7 +134,7 @@ never directly to the entered Jenkins host — the backend checks the token ther
 | `npm run build:plugin` | Build the app for the plugin into `jenkins-plugin/target/frontend`    |
 | `npm run build:standalone` | Build the app for the standalone container into `dist/`           |
 | `npm run start:standalone` | Serve the standalone build with its Jenkins proxy                 |
-| `npm run dev:standalone`   | Dev server for standalone, proxying login/Jenkins to the backend  |
+| `npm run dev:standalone`   | Standalone server + frontend from source (Vite, hot reload) on port 3010 |
 | `npm run test:standalone`  | Test the standalone server against a mock Jenkins                 |
 | `npm run preview`      | Serve the production build locally                                    |
 | `./build.sh`           | Build the complete plugin (`.hpi`) with Maven, including the app      |
