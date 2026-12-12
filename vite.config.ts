@@ -1,8 +1,8 @@
 import vue from "@vitejs/plugin-vue";
-import { defineConfig } from "vite";
+import { defineConfig, type UserConfig } from "vite";
 
 // https://vite.dev/config/
-export default defineConfig(({ mode }) => {
+export default defineConfig(({ mode }): UserConfig => {
 	// `vite build --mode plugin`: the app for the Jenkins plugin (jenkins-plugin/), served by Jenkins
 	// itself and using the browser's Jenkins session
 	if (mode === "plugin") {
@@ -22,6 +22,10 @@ export default defineConfig(({ mode }) => {
 	// `vite build --mode standalone`: the app for the Docker container (server/index.mjs serves
 	// it and proxies Jenkins after login, see README "Run standalone with Docker")
 	if (mode === "standalone") {
+		// The standalone server (container or `npm run start:standalone`) that holds the
+		// session and proxies Jenkins; the dev server forwards /auth and /jenkins to it,
+		// so login works with hot reload too (`npm run dev:standalone`)
+		const backend = process.env.BUILDBOARD_STANDALONE_BACKEND ?? "http://localhost:8090";
 		return {
 			plugins: [vue()],
 			// No .env values in the bundle: the credentials of the dev setup must not end up in the image
@@ -29,6 +33,15 @@ export default defineConfig(({ mode }) => {
 			build: {
 				outDir: "dist",
 				emptyOutDir: true,
+			},
+			server: {
+				port: 3010,
+				strictPort: true,
+				cors: false,
+				proxy: {
+					"/auth/": { target: backend, changeOrigin: true },
+					"/jenkins/": { target: backend, changeOrigin: true },
+				},
 			},
 		};
 	}

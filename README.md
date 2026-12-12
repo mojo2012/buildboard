@@ -96,7 +96,11 @@ Configuration is through environment variables (see [docker-compose.yml](docker-
 | `PORT` | Port the container listens on (default `8080`) |
 
 Without Docker, the same server runs with `npm run build:standalone` followed by
-`npm run start:standalone`.
+`npm run start:standalone`. For development with hot reload, keep that backend (or the container)
+running and start `npm run dev:standalone`: the dev server on http://localhost:3010 forwards the
+login (`/auth/`) and Jenkins calls (`/jenkins/`) to the backend on http://localhost:8090
+(override with `BUILDBOARD_STANDALONE_BACKEND`). The login always goes to the Buildboard backend,
+never directly to the entered Jenkins host — the backend checks the token there and proxies.
 
 ### Run the dev server
 
@@ -129,6 +133,7 @@ Without Docker, the same server runs with `npm run build:standalone` followed by
 | `npm run build:plugin` | Build the app for the plugin into `jenkins-plugin/target/frontend`    |
 | `npm run build:standalone` | Build the app for the standalone container into `dist/`           |
 | `npm run start:standalone` | Serve the standalone build with its Jenkins proxy                 |
+| `npm run dev:standalone`   | Dev server for standalone, proxying login/Jenkins to the backend  |
 | `npm run test:standalone`  | Test the standalone server against a mock Jenkins                 |
 | `npm run preview`      | Serve the production build locally                                    |
 | `./build.sh`           | Build the complete plugin (`.hpi`) with Maven, including the app      |

@@ -29,7 +29,17 @@ async function authRequest(path: string, init?: RequestInit): Promise<Standalone
 		headers: { "Content-Type": "application/json", ...init?.headers },
 	});
 	const data = (await response.json().catch(() => ({}))) as StandaloneSession & { error?: string };
-	if (!response.ok) throw new Error(data.error ?? `Login failed (HTTP ${response.status}).`);
+	if (!response.ok) {
+		// A 404 here means the page is not served by the standalone server (e.g. plain
+		// `npm run dev` without the backend): the login must go to the container, which
+		// then connects to the entered Jenkins host
+		throw new Error(
+			data.error ??
+				(response.status === 404
+					? "Standalone server not reachable: start the container (docker compose up) or use npm run dev:standalone with the backend running."
+					: `Login failed (HTTP ${response.status}).`)
+		);
+	}
 	return data;
 }
 
