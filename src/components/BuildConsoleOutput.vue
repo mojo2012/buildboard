@@ -676,6 +676,8 @@ label.console-action {
 }
 
 .console-jump a {
+  /* Extra gap below the search row: the open search frame ends above this button */
+  margin-top: 0.45rem;
   width: 1.9rem;
   height: 1.9rem;
   border: 1px solid #888;
@@ -700,8 +702,11 @@ label.console-action {
   z-index: 2;
   display: flex;
   align-items: center;
-  gap: 0.4rem;
-  padding: 0.35rem 0.5rem;
+  gap: 0.35rem;
+  /* Exactly the search button's row: the X at the right end is that button, merged into the bar */
+  height: 1.9rem;
+  box-sizing: border-box;
+  padding: 0 0 0 0.35rem;
   border: 1px solid #888;
   border-radius: 4px;
   background: #2d2d2d;
@@ -711,7 +716,8 @@ label.console-action {
 .log-search input {
   flex: 1;
   min-width: 0;
-  height: 1.9rem;
+  height: 1.5rem;
+  box-sizing: border-box;
   padding: 0 0.5rem;
   border: 1px solid #666;
   border-radius: 4px;
@@ -730,7 +736,8 @@ label.console-action {
 
 .log-search button {
   width: 1.9rem;
-  height: 1.9rem;
+  /* Full bar height, so prev/next/X line up with the merged search button slot */
+  height: 100%;
   flex: 0 0 auto;
   padding: 0;
   border: 1px solid #666;
