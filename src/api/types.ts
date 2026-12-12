@@ -208,4 +208,6 @@ export interface JenkinsBranding {
 	/** Colors of Jenkins' header, if its theme sets them (CSS colors, e.g. "#ffcd1c") */
 	headerBackground?: string;
 	headerColor?: string;
+	/** Accent color for buttons and highlights; defaults to the header background */
+	primaryColor?: string;
 }

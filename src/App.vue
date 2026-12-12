@@ -2,6 +2,7 @@
 import ActivityMenu from '#app/components/ActivityMenu.vue';
 import HeaderBrand from '#app/components/HeaderBrand.vue';
 import ItemContextMenu from '#app/components/ItemContextMenu.vue';
+import LoginView from '#app/components/LoginView.vue';
 import Navigation from '#app/components/Navigation.vue';
 import NewItemDialog from '#app/components/NewItemDialog.vue';
 import Spinner from '#app/components/Spinner.vue';
@@ -9,26 +10,59 @@ import UserMenu from '#app/components/UserMenu.vue';
 import { watchJobActivity } from '#app/composables/useActivity.ts';
 import { expandPathTo, itemTree as items, loadItemTree } from '#app/composables/useItemTree.ts';
 import { JENKINS_URL, useJenkinsApi } from '#app/composables/useJenkinsApi.ts';
+import { useBranding } from '#app/composables/useBranding.ts';
+import { useStandaloneAuth } from '#app/composables/useStandaloneAuth.ts';
 import { provideNavigationFilter } from '#app/composables/useNavigationFilter.ts';
 import { closeNewItemDialog, newItemDialog, openNewItemDialog } from '#app/composables/useNewItemDialog.ts';
 import { SIDEBAR_MIN_WIDTH, useSidebar } from '#app/composables/useSidebar.ts';
-import { IS_PLUGIN, publicUrl } from '#app/config/runtime.ts';
+import { IS_PLUGIN, IS_STANDALONE, publicUrl } from '#app/config/runtime.ts';
 import { routeFullName } from '#app/routing/itemRoutes.ts';
-import { ref, useTemplateRef, watch } from 'vue';
+import { computed, ref, useTemplateRef, watch } from 'vue';
 import { RouterLink, RouterView, useRoute } from 'vue-router';
 
-const jenkins = useJenkinsApi();
+let jenkins = useJenkinsApi();
 const route = useRoute();
 
-// All folders, projects and branches (hierarchical)
-loadItemTree(jenkins).catch((ex) => console.error(ex));
+// Branding (colors) from the start, so the standalone login already uses them
+useBranding();
+
+// Standalone, the app only starts after login (the container then proxies Jenkins)
+const standaloneAuth = useStandaloneAuth();
+const isAuthenticated = computed(() => !IS_STANDALONE || standaloneAuth.value?.authenticated === true);
+let appStarted = false;
+
+// Number of recent builds, shown next to "Recent builds" in the sidebar
+const recentBuildCount = ref<number | null>(null);
+
+function loadRecentBuildCount() {
+  jenkins.getRecentBuilds(25)
+    .then((builds) => (recentBuildCount.value = builds.length))
+    .catch(() => undefined);
+}
+
+function startApp() {
+  if (appStarted) return;
+  appStarted = true;
+  // After a standalone login the API client was recreated for the connected Jenkins
+  jenkins = useJenkinsApi();
+  // All folders, projects and branches (hierarchical)
+  loadItemTree(jenkins).catch((ex) => console.error(ex));
+  loadRecentBuildCount();
+  if (!IS_PLUGIN) {
+    jenkins.getRootUrl().then((rootUrl) => (manageUrl.value = new URL('manage/', rootUrl).toString())).catch(() => undefined);
+  }
+}
+
+watch(isAuthenticated, (authenticated) => {
+  if (authenticated) startApp();
+}, { immediate: true });
 
 // The tree holds the status colors (blinking while a build runs): reload it when a build starts
 // or finishes anywhere. Changes close together (e.g. a scan starting many builds) cause one reload.
 let treeReload: ReturnType<typeof setTimeout> | undefined;
 watchJobActivity(() => true, () => {
   clearTimeout(treeReload);
-  treeReload = setTimeout(() => loadItemTree(jenkins).catch((ex) => console.error(ex)), 1000);
+  treeReload = setTimeout(() => { if (appStarted) { loadItemTree(jenkins).catch((ex) => console.error(ex)); loadRecentBuildCount(); } }, 1000);
 });
 
 // The item that is open (e.g. after loading a URL or opening a running build) is shown in the tree.
@@ -42,9 +76,6 @@ const sidebarPanel = useTemplateRef<HTMLElement>('sidebarPanel');
 
 // "Manage Jenkins" (cog in the header). On the dev server, Jenkins itself: the proxy URL would break its links
 const manageUrl = ref(new URL('manage/', JENKINS_URL).toString());
-if (!IS_PLUGIN) {
-  jenkins.getRootUrl().then((rootUrl) => (manageUrl.value = new URL('manage/', rootUrl).toString())).catch(() => undefined);
-}
 
 const navigationFilter = provideNavigationFilter(items, () => routeFullName(route));
 
@@ -59,6 +90,9 @@ watch([() => routeFullName(route), () => items.value.length > 0, sidebar.visible
 </script>
 
 <template>
+  <LoginView v-if="IS_STANDALONE && standaloneAuth && !standaloneAuth.authenticated" />
+  <div v-else-if="IS_STANDALONE && !standaloneAuth" class="app-loading"><Spinner /></div>
+  <template v-else>
   <header>
     <div class="header-left">
       <button type="button" class="header-button" @click="sidebar.toggle()"
@@ -105,6 +139,7 @@ watch([() => routeFullName(route), () => items.value.length > 0, sidebar.visible
         <RouterLink :to="{ name: 'home' }" class="home-link" :class="{ 'item-selected': route.name === 'home' }">
           <img :src="publicUrl('icons/recent-builds.svg')" width="16" height="16" alt="" />
           <span>Recent builds</span>
+          <span v-if="recentBuildCount !== null" class="recent-count" :title="`${recentBuildCount} recent builds`">{{ recentBuildCount }}</span>
         </RouterLink>
         <p v-if="navigationFilter.isActive.value && navigationFilter.matchCount.value === 0" class="no-matches">No matches.</p>
         <Navigation :items="items" />
@@ -129,13 +164,14 @@ watch([() => routeFullName(route), () => items.value.length > 0, sidebar.visible
       </main>
     </div>
   </template>
-  <template v-else>
-    <Spinner></Spinner>
-  </template>
+  <!-- Until the Jenkins data is there: the content spinner, centered over the full width
+       (the sidebar only appears with the item tree) -->
+  <div v-else class="app-loading"><Spinner /></div>
 
   <NewItemDialog v-if="newItemDialog.open" :parent="newItemDialog.parent" :parent-locked="newItemDialog.parentLocked"
                  @close="closeNewItemDialog" />
   <ItemContextMenu />
+  </template>
 </template>
 
 <style scoped>
@@ -177,6 +213,16 @@ header {
   display: flex;
   align-items: center;
   gap: 0.25rem;
+}
+
+/* Centered spinner while the app loads (session check, then the Jenkins item tree) */
+.app-loading {
+  box-sizing: border-box;
+  height: 100vh;
+  padding-top: var(--header-height);
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .layout {
@@ -314,6 +360,18 @@ aside > * {
 
 .home-link.item-selected {
   font-weight: bold;
+}
+
+.recent-count {
+  margin-left: auto;
+  margin-right: 0.5rem;
+  padding: 0 0.45rem;
+  border-radius: 999px;
+  background: var(--primary-background-color);
+  color: var(--color-muted);
+  font-size: 0.8rem;
+  font-weight: normal;
+  line-height: 1.4;
 }
 
 .no-matches {

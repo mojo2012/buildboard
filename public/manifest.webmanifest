@@ -1,1 +1,16 @@
-{"background_color":"#fdf3dd","display":"standalone","icons":[{"purpose":"any","sizes":"any","src":"favicon.svg","type":"image/svg+xml"}],"name":"Buildboard","short_name":"Buildboard","start_url":".","theme_color":"#fdf3dd"}
+{
+	"name": "Buildboard",
+	"short_name": "Buildboard",
+	"start_url": ".",
+	"display": "standalone",
+	"background_color": "#fdf3dd",
+	"theme_color": "#fdf3dd",
+	"icons": [
+		{
+			"src": "favicon.svg",
+			"sizes": "any",
+			"type": "image/svg+xml",
+			"purpose": "any"
+		}
+	]
+}

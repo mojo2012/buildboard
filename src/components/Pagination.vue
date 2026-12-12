@@ -116,6 +116,7 @@ function onPageSizeChange(event: Event) {
 .page-btn.active {
   background: var(--primary-color);
   border-color: var(--primary-border-color);
+  color: var(--primary-text-color);
   font-weight: 600;
   cursor: default;
 }

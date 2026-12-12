@@ -4,8 +4,9 @@ A modern, fast alternative user interface for [Jenkins](https://www.jenkins.io/)
 TypeScript and Vite. Buildboard shows your folders, projects and branches as a navigable tree and
 focuses on the everyday work: starting builds, following their output and cleaning up after them.
 
-It runs either inside Jenkins as a plugin, using your normal Jenkins login, or as a standalone
-dev server that talks to a Jenkins instance through a proxy.
+It runs either inside Jenkins as a plugin, using your normal Jenkins login, standalone in a
+Docker container that proxies a Jenkins instance after a login with an API token, or as a dev
+server that talks to a Jenkins instance through a proxy.
 
 ![Buildboard showing the builds of a branch, with the folder and project tree in the sidebar](docs/screenshots/branch-builds.png)
 
@@ -28,7 +29,7 @@ dev server that talks to a Jenkins instance through a proxy.
 
 ## Requirements
 
-- Node.js 20 or newer
+- Node.js 20 or newer (not needed for the Docker container)
 - For the plugin: Maven and a JDK, and Jenkins 2.580.1 or newer
 
 ### Recommended Jenkins plugins
@@ -63,6 +64,45 @@ The plugin uses the browser's Jenkins session, so every user works with their ow
 permissions. No API token is needed. See [jenkins-plugin/README.md](jenkins-plugin/README.md) for
 details and for running a throwaway Jenkins with the plugin locally.
 
+### Run standalone with Docker
+
+Buildboard can run in its own container, without the Jenkins plugin:
+
+```sh
+docker compose up -d --build
+```
+
+Then open http://localhost:8080. The login mask asks for the Jenkins host, your user name and an
+API token (in Jenkins: your user → *Security* → *API Token*; no password login). Recently used
+hosts are remembered in the browser and offered in the host field, so you can switch between
+several Jenkins instances. Log out through the user menu in the header. Standalone, the header
+shows Buildboard's own icon and colors and the connected Jenkins server, instead of Jenkins'
+branding.
+
+The container proxies every Jenkins API call (`Browser → Buildboard container → Jenkins`), so the
+token is checked by the container, kept only in its memory and never stored in the browser. The
+container must be able to reach Jenkins over the network (LAN/VPN) — your browser does not need
+to. Sessions live in the container's memory and end when it restarts.
+
+Configuration is through environment variables (see [docker-compose.yml](docker-compose.yml)):
+
+| Variable | Meaning |
+|---|---|
+| `BUILDBOARD_MODE` | Must be `standalone` for the container (the plugin is served by Jenkins) |
+| `BUILDBOARD_SESSION_SECRET` | Long random value used to sign session cookies |
+| `BUILDBOARD_JENKINS_HOST` | Optional: Jenkins host prefilled in the login mask |
+| `BUILDBOARD_ALLOWED_HOSTS` | Optional, recommended: comma-separated Jenkins hosts that may be connected to (SSRF protection) |
+| `BUILDBOARD_TRUST_PROXY` | Set to `1` behind an HTTPS reverse proxy, so the session cookie is `Secure` |
+| `PORT` | Port the container listens on (default `8080`) |
+
+Without Docker, the same server runs with `npm run build:standalone` followed by
+`npm run start:standalone`. For development, one command is enough: `npm run dev:standalone`
+starts the standalone server on http://localhost:3010 and serves the frontend from source
+through Vite in the same process (hot reload and source maps included), so login (`/auth/`),
+Jenkins calls (`/jenkins/`) and the app all share that one port — no separate backend needed.
+The login always goes to the Buildboard backend, never directly to the entered Jenkins host —
+the backend checks the token there and proxies.
+
 ### Run the dev server
 
 1. Install the dependencies:
@@ -92,6 +132,10 @@ details and for running a throwaway Jenkins with the plugin locally.
 | `npm run dev`          | Dev server with hot reload and the Jenkins proxy                      |
 | `npm run build`        | Type-check and build the standalone app into `dist/`                  |
 | `npm run build:plugin` | Build the app for the plugin into `jenkins-plugin/target/frontend`    |
+| `npm run build:standalone` | Build the app for the standalone container into `dist/`           |
+| `npm run start:standalone` | Serve the standalone build with its Jenkins proxy                 |
+| `npm run dev:standalone`   | Standalone server + frontend from source (Vite, hot reload) on port 3010 |
+| `npm run test:standalone`  | Test the standalone server against a mock Jenkins                 |
 | `npm run preview`      | Serve the production build locally                                    |
 | `./build.sh`           | Build the complete plugin (`.hpi`) with Maven, including the app      |
 
@@ -107,5 +151,6 @@ src/
   views/         Pages: start page and item pages
 docs/            Screenshots for this README
 jenkins-plugin/  Jenkins plugin that serves the app inside Jenkins
+server/          Standalone container server: login, session and Jenkins proxy
 public/icons/    Icons for item types and build states
 ```
