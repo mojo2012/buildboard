@@ -4,6 +4,7 @@ import HeaderBrand from '#app/components/HeaderBrand.vue';
 import ItemContextMenu from '#app/components/ItemContextMenu.vue';
 import LoginView from '#app/components/LoginView.vue';
 import Navigation from '#app/components/Navigation.vue';
+import TreeRow from '#app/components/TreeRow.vue';
 import NewItemDialog from '#app/components/NewItemDialog.vue';
 import Spinner from '#app/components/Spinner.vue';
 import UserMenu from '#app/components/UserMenu.vue';
@@ -21,7 +22,7 @@ import { SIDEBAR_MIN_WIDTH, useSidebar } from '#app/composables/useSidebar.ts';
 import { IS_PLUGIN, IS_STANDALONE, publicUrl } from '#app/config/runtime.ts';
 import { itemRoute, routeFullName } from '#app/routing/itemRoutes.ts';
 import { computed, ref, useTemplateRef, watch } from 'vue';
-import { RouterLink, RouterView, useRoute, useRouter } from 'vue-router';
+import { RouterView, useRoute, useRouter } from 'vue-router';
 
 let jenkins = useJenkinsApi();
 const route = useRoute();
@@ -150,31 +151,45 @@ watch([() => routeFullName(route), () => items.value.length > 0, sidebar.visible
           <button v-if="navigationFilter.query.value" type="button" class="clear-filter" title="Clear filter" aria-label="Clear filter"
                   @click="navigationFilter.query.value = ''">×</button>
         </div>
-        <!-- Fixed entry above the tree: the start page -->
-        <RouterLink :to="{ name: 'home' }" class="home-link" :class="{ 'item-selected': route.name === 'home' }">
-          <img :src="publicUrl('icons/recent-builds.svg')" width="16" height="16" alt="" />
-          <span>Recent builds</span>
-          <span v-if="recentBuildCount !== null" class="recent-count" :title="`${recentBuildCount} recent builds`">{{ recentBuildCount }}</span>
-        </RouterLink>
-        <button type="button" class="favorites-toggle" :aria-expanded="favoritesOpen" @click="toggleFavoritesOpen">
-          <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
-            <path d="M8 1.5l2 4.1 4.5.6-3.3 3.1.8 4.5L8 11.7l-4 2.1.8-4.5L1.5 6.2 6 5.6z" fill="currentColor" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round" />
-          </svg>
-          <span>Favorites</span>
-          <span v-if="favoriteItems.length" class="recent-count">{{ favoriteItems.length }}</span>
-          <img :src="publicUrl('icons/arrow-down.svg')" class="arrow" :class="{ 'arrow-down': favoritesOpen, 'arrow-right': !favoritesOpen }" alt="" />
-        </button>
-        <ul v-if="favoritesOpen" class="favorites-list">
-          <li v-for="item in favoriteItems" :key="item.fullName">
-            <button type="button" class="favorite-item" :class="{ 'item-selected': routeFullName(route) === item.fullName }"
-                    :title="displayPath(item.fullName)" @click="openFavorite(item.fullName)">
-              <BranchStatusIcon v-if="item.type === 'workflow-job'" :name="item.name" :color="'color' in item ? item.color : undefined" />
-              <img v-else :src="publicUrl(`icons/${item.type === 'other-job' ? 'pipeline' : item.type}.svg`)" width="16" height="16" alt="" />
-              <span>{{ displayPath(item.fullName) }}</span>
-              <span class="favorite-remove" title="Remove from favorites" @click.stop="toggleFavorite(item.fullName)">×</span>
-            </button>
+        <!-- Fixed entries above the tree, rendered like tree rows -->
+        <ul class="tree-view-list">
+          <li class="tree-view-item">
+            <TreeRow spacer :selected="route.name === 'home'" @label="router.push({ name: 'home' })">
+              <template #icon><img :src="publicUrl('icons/recent-builds.svg')" width="16" height="16" alt="" /></template>
+              Recent builds
+              <template #actions>
+                <span v-if="recentBuildCount !== null" class="count-pill" :title="`${recentBuildCount} recent builds`">{{ recentBuildCount }}</span>
+              </template>
+            </TreeRow>
           </li>
-          <li v-if="!favoriteItems.length" class="favorites-empty">No favorites yet. Use the star on an item.</li>
+          <li class="tree-view-item">
+            <TreeRow expandable :expanded="favoritesOpen" @toggle="toggleFavoritesOpen" @label="toggleFavoritesOpen">
+              <template #icon>
+                <svg class="tree-icon" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+                  <path d="M8 1.5l2 4.1 4.5.6-3.3 3.1.8 4.5L8 11.7l-4 2.1.8-4.5L1.5 6.2 6 5.6z" fill="currentColor" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round" />
+                </svg>
+              </template>
+              Favorites
+              <template #actions>
+                <span v-if="favoriteItems.length" class="count-pill">{{ favoriteItems.length }}</span>
+              </template>
+            </TreeRow>
+            <ul v-if="favoritesOpen" class="tree-view-list nested-list">
+              <li v-for="item in favoriteItems" :key="item.fullName" class="tree-view-item">
+                <TreeRow spacer :selected="routeFullName(route) === item.fullName" @label="openFavorite(item.fullName)">
+                  <template #icon>
+                    <BranchStatusIcon v-if="item.type === 'workflow-job'" class="tree-icon" :name="item.name" :color="'color' in item ? item.color : undefined" />
+                    <img v-else :src="publicUrl(`icons/${item.type === 'other-job' ? 'pipeline' : item.type}.svg`)" width="16" height="16" alt="" />
+                  </template>
+                  <span :title="displayPath(item.fullName)">{{ displayPath(item.fullName) }}</span>
+                  <template #actions>
+                    <button type="button" class="item-remove" title="Remove from favorites" @click.stop="toggleFavorite(item.fullName)">×</button>
+                  </template>
+                </TreeRow>
+              </li>
+              <li v-if="!favoriteItems.length" class="favorites-empty">No favorites yet. Use the star on an item.</li>
+            </ul>
+          </li>
         </ul>
         <p v-if="navigationFilter.isActive.value && navigationFilter.matchCount.value === 0" class="no-matches">No matches.</p>
         <Navigation :items="items" />
@@ -183,7 +198,7 @@ watch([() => routeFullName(route), () => items.value.length > 0, sidebar.visible
         <div class="sidebar-footer">
           <!-- New items go to the top level by default; folders have their own + and context menu -->
           <button type="button" class="new-item-button" @click="openNewItemDialog()">
-            <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+            <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
               <path d="M8 3v10M3 8h10" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
             </svg>
             New item
@@ -389,83 +404,10 @@ aside > * {
 }
 
 /* Lined up with the root items of the tree: icon below their icons, label below their labels */
-.home-link {
-  display: flex;
-  align-items: center;
-  margin: 0 0 4px;
-  padding: 0 0 4px 30px;
-  border-bottom: 1px solid var(--color-grey-light);
-  color: inherit;
-  /* Like the tree items, not like a link */
-  font-weight: normal;
-  text-decoration: none;
-}
 
-.home-link img {
-  padding: 5px;
-}
 
-.home-link.item-selected {
-  font-weight: bold;
-}
 
-.recent-count {
-  margin-left: auto;
-  margin-right: 0.5rem;
-  padding: 0 0.45rem;
-  border-radius: 999px;
-  background: var(--primary-background-color);
-  color: var(--color-muted);
-  font-size: 0.8rem;
-  font-weight: normal;
-  line-height: 1.4;
-}
 
-.favorites-toggle {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  width: 100%;
-  padding: 0.35rem 0.5rem;
-  border: none;
-  background: none;
-  color: inherit;
-  font: inherit;
-  font-weight: normal;
-  cursor: pointer;
-  text-align: left;
-}
-.favorites-toggle .arrow { margin-left: auto; width: 14px; height: 14px; }
-.favorites-toggle .arrow-right { transform: rotate(-90deg); }
-.favorites-list { list-style: none; margin: 0 0 0.5rem; padding: 0 0 0 0.5rem; }
-.favorite-item {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  width: 100%;
-  padding: 0.25rem 0.5rem;
-  border: none;
-  background: none;
-  font: inherit;
-  cursor: pointer;
-  text-align: left;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.favorite-item { color: inherit; position: relative; }
-.favorite-item > span { overflow: hidden; text-overflow: ellipsis; }
-.favorite-remove {
-  position: absolute;
-  right: 0;
-  display: none;
-  align-items: center;
-  justify-content: center;
-  width: 20px;
-  height: 20px;
-  background: var(--primary-background-color-light);
-}
-.favorite-item:hover .favorite-remove { display: flex; }
 .favorites-empty { color: #888; font-size: 0.85rem; padding: 0.25rem 0.5rem; }
 .no-matches {
   color: #888;
@@ -504,6 +446,9 @@ main {
      viewport and the page scrolls sideways, especially on mobile */
   min-width: 0;
   overflow-y: auto;
+  /* Lists drop low-priority columns by content width, not viewport width */
+  container-type: inline-size;
+  position: relative;
   /* Lets views fill the full height (e.g. to center a loading spinner) */
   display: flex;
   flex-direction: column;

@@ -50,8 +50,8 @@ const kind = computed(() => (type.value ? pageKind(type.value) : null));
 </script>
 
 <template>
-  <BranchView v-if="kind === 'job'" :key="fullName" :full-name="fullName" />
-  <ProjectView v-else-if="kind === 'project'" :key="fullName" :full-name="fullName" />
+  <BranchView v-if="kind === 'job'" :key="`job-${fullName}`" :full-name="fullName" />
+  <ProjectView v-else-if="kind === 'project'" :key="`project-${fullName}`" :full-name="fullName" />
 
   <section v-else class="view">
     <div v-if="error" class="view-loading text-error">Not found: {{ fullName }} ({{ error }})</div>

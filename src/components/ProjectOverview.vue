@@ -172,8 +172,8 @@ onMounted(async () => {
       <li class="branch-header">
         <div>Branch</div>
         <div>Status</div>
-        <div>Last build</div>
-        <div>Duration</div>
+        <div class="build-number">Last build</div>
+        <div class="duration">Duration</div>
         <div class="col-right">Started</div>
         <div>Actions</div>
       </li>
@@ -375,6 +375,16 @@ onMounted(async () => {
 .params-hint {
   font-size: 0.8rem;
   margin-left: -2px;
+}
+
+/* Narrow content: drop low-priority columns first, right to left */
+@container (max-width: 1100px) {
+  .branch-header, .branch-row { grid-template-columns: minmax(12rem, 1fr) 9em 6em 7em 4em; }
+  .duration { display: none; }
+}
+@container (max-width: 950px) {
+  .branch-header, .branch-row { grid-template-columns: minmax(12rem, 1fr) 9em 7em 4em; }
+  .build-number, .scan-log { display: none; }
 }
 
 /*

@@ -252,11 +252,15 @@ button:focus-visible {
 }
 
 /* Takes the remaining height of a view and centers its content, e.g. a loading spinner */
+/* Centered in the content area, so the spinner does not move when
+   headers/toolbars above it appear while loading */
 .view-loading {
-  flex: 1;
+  position: absolute;
+  inset: 0;
   display: flex;
   align-items: center;
   justify-content: center;
+  pointer-events: none;
 }
 
 #app {
@@ -274,3 +278,15 @@ button:focus-visible {
 @keyframes spin {
   to { transform: rotate(360deg); }
 }
+
+/* Sidebar tree lists (explorer and favorites share the same rendering) */
+.tree-view-list {
+  --toggle-width: 25px;
+  --icon-box: 26px;
+  list-style-type: none;
+  padding-left: 5px;
+  margin: 0;
+}
+.tree-view-list.nested-list { padding-left: var(--toggle-width); }
+.tree-view-list.nested-list.leaves-only { padding-left: calc(var(--toggle-width) + var(--icon-box) - 5px); }
+.tree-view-item { margin: 5px 0; }

@@ -57,7 +57,6 @@ const crumbColor = computed(() => props.color || '#000000')
 
   display: flex;
   align-items: center;
-  font-family: sans-serif;
   font-size: 1rem;
   color: var(--crumb-color);
   background-color: var(--primary-background-color-light);
@@ -68,7 +67,6 @@ const crumbColor = computed(() => props.color || '#000000')
 ul {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.25rem;
   list-style: none;
   margin: 0;
   padding: 0;
