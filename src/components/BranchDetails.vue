@@ -472,7 +472,7 @@ watch(() => props.builds, (builds) => {
 
   .build-row {
     display: grid;
-    grid-template-columns: 1.25rem auto auto 1fr auto;
+    grid-template-columns: 1.25rem 3.25rem auto 1fr auto;
     grid-template-areas:
       "expand number result start actions"
       "expand duration user user user";
@@ -490,7 +490,7 @@ watch(() => props.builds, (builds) => {
   .build-expand { grid-area: expand; }
   .build-job { grid-area: job; }
   .build-number { grid-area: number; }
-  .build-result { grid-area: result; }
+  .build-result { grid-area: result; display: flex; align-items: center; }
   .build-duration { grid-area: duration; display: flex; }
   .build-user { grid-area: user; display: block; }
   .build-start { grid-area: start; text-align: right; }

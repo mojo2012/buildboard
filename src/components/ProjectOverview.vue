@@ -388,7 +388,7 @@ onMounted(async () => {
 
   /* Same placement as the build list: name + status badge first, meta line below */
   .branch-row {
-    grid-template-columns: minmax(0, auto) auto 1fr auto;
+    grid-template-columns: minmax(0, 1fr) auto auto auto;
     grid-template-areas: "name status started actions";
     column-gap: 0.5rem;
     row-gap: 0.25rem;
@@ -396,7 +396,7 @@ onMounted(async () => {
   }
 
   .branch-name { grid-area: name; }
-  .branch-row > div:nth-child(2) { grid-area: status; }
+  .branch-row > div:nth-child(2) { grid-area: status; display: flex; align-items: center; }
   .build-number { grid-area: number; }
   .scan-log { grid-area: number; }
   .duration { grid-area: duration; }
