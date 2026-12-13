@@ -96,11 +96,12 @@ function openFavorite(fullName: string) {
   router.push(itemRoute(fullName));
 }
 
-// Keeps the selected item visible, e.g. when a URL deep in the tree is opened or the filter is
-// cleared. Runs after the DOM update (the path to it has been expanded), and only when the
-// selection changes, the tree appears, the sidebar is shown or the filter is switched on or off,
-// so a tree refresh doesn't move the scroll position.
-watch([() => routeFullName(route), () => items.value.length > 0, sidebar.visible, navigationFilter.isActive], () => {
+// On first load only: scroll the selected item into view, so a deep link shows
+// where it sits in the tree. Later clicks don't move the scroll position.
+let scrolledToSelection = false;
+watch(() => items.value.length > 0, (ready) => {
+  if (!ready || scrolledToSelection) return;
+  scrolledToSelection = true;
   sidebarPanel.value?.querySelector('.item-selected')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 }, { flush: 'post' });
 
