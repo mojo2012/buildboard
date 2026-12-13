@@ -5,6 +5,7 @@ import ItemContextMenu from '#app/components/ItemContextMenu.vue';
 import LoginView from '#app/components/LoginView.vue';
 import Navigation from '#app/components/Navigation.vue';
 import TreeRow from '#app/components/TreeRow.vue';
+import { openItemContextMenu } from '#app/composables/useItemContextMenu.ts';
 import NewItemDialog from '#app/components/NewItemDialog.vue';
 import Spinner from '#app/components/Spinner.vue';
 import UserMenu from '#app/components/UserMenu.vue';
@@ -176,7 +177,7 @@ watch([() => routeFullName(route), () => items.value.length > 0, sidebar.visible
             </TreeRow>
             <ul v-if="favoritesOpen" class="tree-view-list nested-list">
               <li v-for="item in favoriteItems" :key="item.fullName" class="tree-view-item">
-                <TreeRow spacer :selected="routeFullName(route) === item.fullName" @label="openFavorite(item.fullName)">
+                <TreeRow spacer :selected="routeFullName(route) === item.fullName" @label="openFavorite(item.fullName)" @contextmenu.prevent="openItemContextMenu(item, $event)">
                   <template #icon>
                     <BranchStatusIcon v-if="item.type === 'workflow-job'" class="tree-icon" :name="item.name" :color="'color' in item ? item.color : undefined" />
                     <img v-else :src="publicUrl(`icons/${item.type === 'other-job' ? 'pipeline' : item.type}.svg`)" width="16" height="16" alt="" />
@@ -197,12 +198,18 @@ watch([() => routeFullName(route), () => items.value.length > 0, sidebar.visible
         <!-- Stays at the bottom of the sidebar -->
         <div class="sidebar-footer">
           <!-- New items go to the top level by default; folders have their own + and context menu -->
-          <button type="button" class="new-item-button" @click="openNewItemDialog()">
-            <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
-              <path d="M8 3v10M3 8h10" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
-            </svg>
-            New item
-          </button>
+          <ul class="tree-view-list">
+            <li class="tree-view-item">
+              <TreeRow spacer @label="openNewItemDialog()">
+                <template #icon>
+                  <svg class="tree-icon" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+                    <path d="M8 3v10M3 8h10" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+                  </svg>
+                </template>
+                New item
+              </TreeRow>
+            </li>
+          </ul>
         </div>
       </aside>
       <div v-show="sidebar.visible.value" class="resize-handle" role="separator" aria-orientation="vertical"
@@ -315,6 +322,7 @@ aside > * {
 }
 
 /* At the bottom: pushed down when the tree is short, sticky while it scrolls */
+.sidebar-footer .tree-view-item { margin: 0; }
 .sidebar-footer {
   position: sticky;
   bottom: -10px;
@@ -325,30 +333,8 @@ aside > * {
   border-top: 1px solid var(--color-grey-light);
 }
 
-.new-item-button {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  width: 100%;
-  /* The + is centered below the filter's magnifier and the tree's expand arrows (see .filter-icon) */
-  padding: 0.4rem 0.5rem 0.4rem 10.5px;
-  border: none;
-  border-radius: 4px;
-  background: transparent;
-  color: #333;
-  font-size: 0.95rem;
-  font-weight: normal;
-  text-align: left;
-}
 
-/* Only a hover background; no highlight after clicking (focus ring for keyboard use only, see style.css) */
-.new-item-button:hover {
-  background: rgba(0, 0, 0, 0.06);
-}
 
-.new-item-button:focus-visible {
-  outline-offset: -2px;
-}
 
 /* Stays at the top while the tree scrolls */
 .tree-filter {
@@ -358,7 +344,7 @@ aside > * {
   display: flex;
   align-items: center;
   margin: -10px -10px 6px;
-  padding: 8px 10px;
+  padding: 10px;
   background-color: var(--primary-background-color-light);
   border-bottom: 1px solid var(--color-grey-light);
 }

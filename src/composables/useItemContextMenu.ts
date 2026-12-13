@@ -14,10 +14,11 @@ const state = reactive({
 
 export const itemContextMenu = readonly(state);
 
-/** Items that have a context menu (it would be empty for the others) */
-export function hasContextMenu(item: JenkinsItem): boolean {
-	return acceptsNewItems(item);
+/** Every sidebar item has a context menu (favorites, plus new item in folders) */
+export function hasContextMenu(_item: JenkinsItem): boolean {
+	return true;
 }
+export { acceptsNewItems };
 
 export function openItemContextMenu(item: JenkinsItem, event: MouseEvent): void {
 	state.item = item;

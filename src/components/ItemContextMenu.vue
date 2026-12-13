@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { useDismiss } from '#app/composables/useDismiss.ts';
 import { closeItemContextMenu, itemContextMenu } from '#app/composables/useItemContextMenu.ts';
-import { openNewItemDialogIn } from '#app/composables/useNewItemDialog.ts';
+import { isFavorite, toggleFavorite } from '#app/composables/useFavorites.ts';
+import { acceptsNewItems, openNewItemDialogIn } from '#app/composables/useNewItemDialog.ts';
 import { displayPath } from '#app/utils/itemNames.ts';
 import { nextTick, onMounted, onUnmounted, ref, useTemplateRef, watch } from 'vue';
 
@@ -30,6 +31,11 @@ const closeOnScroll = () => itemContextMenu.item && closeItemContextMenu();
 onMounted(() => window.addEventListener('scroll', closeOnScroll, true));
 onUnmounted(() => window.removeEventListener('scroll', closeOnScroll, true));
 
+function toggleFav() {
+  const item = itemContextMenu.item!;
+  closeItemContextMenu();
+  toggleFavorite(item.fullName);
+}
 function newItem() {
   const folder = itemContextMenu.item!;
   closeItemContextMenu();
@@ -42,11 +48,18 @@ function newItem() {
        :aria-label="displayPath(itemContextMenu.item.fullName)"
        :style="{ left: position.left + 'px', top: position.top + 'px' }" @contextmenu.prevent>
     <div class="menu-title">{{ itemContextMenu.item.displayName }}</div>
-    <button type="button" role="menuitem" class="menu-item" @click="newItem">
+    <button v-if="acceptsNewItems(itemContextMenu.item)" type="button" role="menuitem" class="menu-item" @click="newItem">
       <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
         <path d="M8 3v10M3 8h10" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
       </svg>
       New item…
+    </button>
+    <button type="button" role="menuitem" class="menu-item" @click="toggleFav">
+      <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+        <path d="M8 1.5l2 4.1 4.5.6-3.3 3.1.8 4.5L8 11.7l-4 2.1.8-4.5L1.5 6.2 6 5.6z"
+              :fill="isFavorite(itemContextMenu.item.fullName) ? 'currentColor' : 'none'" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round" />
+      </svg>
+      {{ isFavorite(itemContextMenu.item.fullName) ? 'Remove from favorites' : 'Add to favorites' }}
     </button>
   </div>
 </template>
@@ -91,8 +104,8 @@ function newItem() {
 }
 
 .menu-item:hover,
-.menu-item:focus-visible {
+.menu-item:focus {
   outline: none;
-  background: var(--primary-background-color);
+  background: rgba(0, 0, 0, 0.06);
 }
 </style>
