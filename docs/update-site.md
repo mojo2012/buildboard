@@ -14,6 +14,8 @@ manager like any other plugin update.
 3. *Manage Jenkins → Plugins → Updates*: new Buildboard releases appear
    there; install and restart as usual.
 
-Note: the update site file is not signed with a Jenkins update-center
-certificate. If your Jenkins rejects unsigned update sites, install the
-`.hpi` manually under *Plugins → Advanced settings → Deploy Plugin*.
+The update site is signed with the Buildboard update-center certificate
+(private key and certificate are GitHub Actions secrets
+`UPDATE_CENTER_KEY` / `UPDATE_CENTER_CERT`). Jenkins must trust it:
+copy the certificate (`buildboard-update-center.crt`) into
+`JENKINS_HOME/update-center-rootCAs/` and restart Jenkins.

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Generates update-center.json for the Buildboard Jenkins plugin.
 // Usage: node tools/update-center.mjs <version> <hpi-file> <download-url> > update-center.json
-import { createHash } from 'node:crypto';
+import { createHash, createSign, X509Certificate } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 
 const [version, hpiFile, downloadUrl] = process.argv.slice(2);
@@ -39,4 +39,28 @@ const data = {
   },
   updateCenterVersion: '1',
 };
+function canonical(value) {
+  if (Array.isArray(value)) return `[${value.map(canonical).join(',')}]`;
+  if (value && typeof value === 'object') {
+    return `{${Object.keys(value).sort().map((k) => `${JSON.stringify(k)}:${canonical(value[k])}`).join(',')}}`;
+  }
+  return JSON.stringify(value);
+}
+const key = process.env.UPDATE_CENTER_KEY;
+const certPem = process.env.UPDATE_CENTER_CERT;
+if (key && certPem) {
+  const body = canonical(data);
+  const digest = (alg) => createHash(alg).update(body).digest();
+  const sign = (alg) => createSign(alg).update(body).sign(key);
+  const record = (prefix) => ({
+    [`${prefix}digest`]: digest('sha1').toString('base64'),
+    [`${prefix}digest512`]: digest('sha512').toString('hex'),
+    [`${prefix}signature`]: sign('RSA-SHA1').toString('base64'),
+    [`${prefix}signature512`]: sign('RSA-SHA512').toString('hex'),
+  });
+  data.signature = { ...record(''), ...record('correct_'),
+    certificates: [new X509Certificate(certPem).raw.toString('base64')] };
+} else {
+  console.error('WARNING: UPDATE_CENTER_KEY/CERT not set, update site will be unsigned');
+}
 console.log(`updateCenter.post(${JSON.stringify(data)});`);

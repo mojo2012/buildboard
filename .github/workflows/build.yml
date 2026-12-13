@@ -113,6 +113,8 @@ jobs:
 
       - name: Create release
         env:
+          UPDATE_CENTER_KEY: ${{ secrets.UPDATE_CENTER_KEY }}
+          UPDATE_CENTER_CERT: ${{ secrets.UPDATE_CENTER_CERT }}
           GH_TOKEN: ${{ github.token }}
         run: |
           mv artifact/*.hpi "buildboard-$VERSION.hpi"
