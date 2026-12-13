@@ -8,20 +8,24 @@ import NewItemDialog from '#app/components/NewItemDialog.vue';
 import Spinner from '#app/components/Spinner.vue';
 import UserMenu from '#app/components/UserMenu.vue';
 import { watchJobActivity } from '#app/composables/useActivity.ts';
-import { useBranding } from '#app/composables/useBranding.ts';
-import { expandPathTo, itemTree as items, loadItemTree } from '#app/composables/useItemTree.ts';
+import { expandPathTo, findItem, itemTree as items, loadItemTree } from '#app/composables/useItemTree.ts';
+import { favorites, favoritesOpen, toggleFavorite, toggleFavoritesOpen } from '#app/composables/useFavorites.ts';
+import BranchStatusIcon from '#app/components/BranchStatusIcon.vue';
+import { displayPath } from '#app/utils/itemNames.ts';
 import { JENKINS_URL, useJenkinsApi } from '#app/composables/useJenkinsApi.ts';
+import { useBranding } from '#app/composables/useBranding.ts';
+import { useStandaloneAuth } from '#app/composables/useStandaloneAuth.ts';
 import { provideNavigationFilter } from '#app/composables/useNavigationFilter.ts';
 import { closeNewItemDialog, newItemDialog, openNewItemDialog } from '#app/composables/useNewItemDialog.ts';
 import { SIDEBAR_MIN_WIDTH, useSidebar } from '#app/composables/useSidebar.ts';
-import { useStandaloneAuth } from '#app/composables/useStandaloneAuth.ts';
 import { IS_PLUGIN, IS_STANDALONE, publicUrl } from '#app/config/runtime.ts';
-import { routeFullName } from '#app/routing/itemRoutes.ts';
+import { itemRoute, routeFullName } from '#app/routing/itemRoutes.ts';
 import { computed, ref, useTemplateRef, watch } from 'vue';
-import { RouterLink, RouterView, useRoute } from 'vue-router';
+import { RouterLink, RouterView, useRoute, useRouter } from 'vue-router';
 
 let jenkins = useJenkinsApi();
 const route = useRoute();
+const router = useRouter();
 
 // Branding (colors) from the start, so the standalone login already uses them
 useBranding();
@@ -82,6 +86,13 @@ const sidebarPanel = useTemplateRef<HTMLElement>('sidebarPanel');
 const manageUrl = ref(new URL('manage/', JENKINS_URL).toString());
 
 const navigationFilter = provideNavigationFilter(items, () => routeFullName(route));
+
+// Bookmarked items, flat under "Recent builds"; clicking opens the item and selects it in the tree
+const favoriteItems = computed(() => favorites.value.map(findItem).filter((item) => item !== undefined));
+function openFavorite(fullName: string) {
+  expandPathTo(fullName);
+  router.push(itemRoute(fullName));
+}
 
 // Keeps the selected item visible, e.g. when a URL deep in the tree is opened or the filter is
 // cleared. Runs after the DOM update (the path to it has been expanded), and only when the
@@ -145,6 +156,26 @@ watch([() => routeFullName(route), () => items.value.length > 0, sidebar.visible
           <span>Recent builds</span>
           <span v-if="recentBuildCount !== null" class="recent-count" :title="`${recentBuildCount} recent builds`">{{ recentBuildCount }}</span>
         </RouterLink>
+        <button type="button" class="favorites-toggle" :aria-expanded="favoritesOpen" @click="toggleFavoritesOpen">
+          <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+            <path d="M8 1.5l2 4.1 4.5.6-3.3 3.1.8 4.5L8 11.7l-4 2.1.8-4.5L1.5 6.2 6 5.6z" fill="currentColor" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round" />
+          </svg>
+          <span>Favorites</span>
+          <span v-if="favoriteItems.length" class="recent-count">{{ favoriteItems.length }}</span>
+          <img :src="publicUrl('icons/arrow-down.svg')" class="arrow" :class="{ 'arrow-down': favoritesOpen, 'arrow-right': !favoritesOpen }" alt="" />
+        </button>
+        <ul v-if="favoritesOpen" class="favorites-list">
+          <li v-for="item in favoriteItems" :key="item.fullName">
+            <button type="button" class="favorite-item" :class="{ 'item-selected': routeFullName(route) === item.fullName }"
+                    :title="displayPath(item.fullName)" @click="openFavorite(item.fullName)">
+              <BranchStatusIcon v-if="item.type === 'workflow-job'" :name="item.name" :color="'color' in item ? item.color : undefined" />
+              <img v-else :src="publicUrl(`icons/${item.type === 'other-job' ? 'pipeline' : item.type}.svg`)" width="16" height="16" alt="" />
+              <span>{{ displayPath(item.fullName) }}</span>
+              <span class="favorite-remove" title="Remove from favorites" @click.stop="toggleFavorite(item.fullName)">×</span>
+            </button>
+          </li>
+          <li v-if="!favoriteItems.length" class="favorites-empty">No favorites yet. Use the star on an item.</li>
+        </ul>
         <p v-if="navigationFilter.isActive.value && navigationFilter.matchCount.value === 0" class="no-matches">No matches.</p>
         <Navigation :items="items" />
 
@@ -390,6 +421,52 @@ aside > * {
   line-height: 1.4;
 }
 
+.favorites-toggle {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  padding: 0.35rem 0.5rem;
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: normal;
+  cursor: pointer;
+  text-align: left;
+}
+.favorites-toggle .arrow { margin-left: auto; width: 14px; height: 14px; }
+.favorites-toggle .arrow-right { transform: rotate(-90deg); }
+.favorites-list { list-style: none; margin: 0 0 0.5rem; padding: 0 0 0 0.5rem; }
+.favorite-item {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  padding: 0.25rem 0.5rem;
+  border: none;
+  background: none;
+  font: inherit;
+  cursor: pointer;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.favorite-item { color: inherit; position: relative; }
+.favorite-item > span { overflow: hidden; text-overflow: ellipsis; }
+.favorite-remove {
+  position: absolute;
+  right: 0;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  background: var(--primary-background-color-light);
+}
+.favorite-item:hover .favorite-remove { display: flex; }
+.favorites-empty { color: #888; font-size: 0.85rem; padding: 0.25rem 0.5rem; }
 .no-matches {
   color: #888;
   font-size: 0.9rem;
@@ -412,7 +489,7 @@ aside > * {
 .resize-handle:focus-visible,
 .resizing .resize-handle {
   outline: none;
-  background: linear-gradient(to right, transparent 1px, var(--primary-color) 1px, var(--primary-color) 4px, transparent 4px);
+  background: linear-gradient(to right, transparent 3px, var(--primary-color) 3px, var(--primary-color) 4px, transparent 4px);
 }
 
 /* No text selection and a consistent cursor while dragging */

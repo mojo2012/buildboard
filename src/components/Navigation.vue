@@ -4,6 +4,7 @@ import { pageKind } from '#app/api/itemTypes.ts';
 import BranchStatusIcon from '#app/components/BranchStatusIcon.vue';
 import { childrenOf, expandedItems, hasChildren } from '#app/composables/useItemTree.ts';
 import { hasContextMenu, openItemContextMenu } from '#app/composables/useItemContextMenu.ts';
+import { isFavorite, toggleFavorite } from '#app/composables/useFavorites.ts';
 import { acceptsNewItems, openNewItemDialogIn } from '#app/composables/useNewItemDialog.ts';
 import { highlightParts, useNavigationFilter } from '#app/composables/useNavigationFilter.ts';
 import { publicUrl } from '#app/config/runtime.ts';
@@ -81,6 +82,17 @@ function onLabelClick(item: JenkinsItem) {
 
         <span class="item-text" :class="{'item-selected': isSelected(item)}" @click="onLabelClick(item)" :title="item.displayName"><template v-for="(part, i) in labelParts(item)" :key="i"><mark v-if="part.match">{{ part.text }}</mark><template v-else>{{ part.text }}</template></template></span>
 
+        <!-- Bookmark toggle, shown on hover (always while bookmarked) -->
+        <button type="button" class="item-star" :class="{ active: isFavorite(item.fullName) }"
+                :title="isFavorite(item.fullName) ? 'Remove from favorites' : 'Add to favorites'"
+                :aria-label="`${isFavorite(item.fullName) ? 'Remove' : 'Add'} ${item.displayName} ${isFavorite(item.fullName) ? 'from' : 'to'} favorites`"
+                @click.stop="toggleFavorite(item.fullName)">
+          <svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true">
+            <path d="M8 1.5l2 4.1 4.5.6-3.3 3.1.8 4.5L8 11.7l-4 2.1.8-4.5L1.5 6.2 6 5.6z"
+                  :fill="isFavorite(item.fullName) ? 'currentColor' : 'none'" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round" />
+          </svg>
+        </button>
+
         <!-- Shown on hover: new item in this folder (like its context menu) -->
         <button v-if="acceptsNewItems(item)" type="button" class="item-add" title="New item in this folder"
                 :aria-label="`New item in ${item.displayName}`" @click.stop="openNewItemDialogIn(item)">
@@ -146,9 +158,27 @@ function onLabelClick(item: JenkinsItem) {
 
 /* At the right end of the row, over the end of a long label; only while the row is hovered
    (or the button has the keyboard focus) */
-.item-add {
+.item-star {
   position: absolute;
   right: 0;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  background: var(--primary-background-color-light);
+  color: inherit;
+  cursor: pointer;
+}
+.item-content:hover .item-star,
+.item-star.active,
+.item-star:focus-visible { display: flex; }
+.item-add {
+  position: absolute;
+  right: 20px;
   display: flex;
   align-items: center;
   justify-content: center;
