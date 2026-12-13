@@ -116,7 +116,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           mv artifact/*.hpi "buildboard-$VERSION.hpi"
-          gh release create "v$VERSION" "buildboard-$VERSION.hpi" \
+          node tools/update-center.mjs "$VERSION" "buildboard-$VERSION.hpi"             "https://github.com/${{ github.repository }}/releases/download/v$VERSION/buildboard-$VERSION.hpi"             > update-center.json
+          gh release create "v$VERSION" "buildboard-$VERSION.hpi" update-center.json \
             --target "$GITHUB_SHA" \
             --title "Buildboard $VERSION" \
             --notes-file release-notes.md
