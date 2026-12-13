@@ -245,19 +245,6 @@ watch(() => props.builds, (builds) => {
   grid-template-columns: 1.75em minmax(10em, 1fr) max-content minmax(7em, max-content) minmax(5em, max-content) fit-content(10em) minmax(5.5em, max-content) max-content;
 }
 
-@media (max-width: 880px) {
-  .build-list {
-    grid-template-columns: 1.75em max-content minmax(7em, max-content) minmax(5.5em, 1fr) max-content;
-  }
-  .build-list.with-job {
-    grid-template-columns: 1.75em minmax(6em, 1fr) max-content minmax(7em, max-content) minmax(5.5em, max-content) max-content;
-  }
-  .build-duration,
-  .build-user {
-    display: none;
-  }
-}
-
 .build-header {
   font-weight: 600;
   color: #333;
@@ -428,7 +415,7 @@ watch(() => props.builds, (builds) => {
  * becomes a stacked row: the project (or build number and status) first, the rest
  * as a quieter meta line below it. The column header goes away.
  */
-@media (max-width: 640px) {
+@media (max-width: 880px) {
   .build-list,
   .build-list.with-job {
     display: block;
