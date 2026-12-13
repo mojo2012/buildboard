@@ -22,6 +22,8 @@ interface FieldBase {
 
 export interface TextField extends FieldBase {
 	type: "text" | "textarea";
+	/** Autocomplete suggestions, supplied by the view under this key */
+	suggestionsKey?: string;
 	placeholder?: string;
 	read: (root: Element) => string;
 	write: (root: Element, value: string) => void;
@@ -70,6 +72,7 @@ export interface ConfigSchema {
 
 interface PathFieldOptions {
 	id?: string;
+	suggestionsKey?: string;
 	label: string;
 	/** Element path relative to the config root, e.g. "factory/scriptPath" */
 	path: string;
@@ -97,6 +100,7 @@ export function textField(options: PathFieldOptions & { multiline?: boolean; pla
 		...baseFromPath(options),
 		type: options.multiline ? "textarea" : "text",
 		placeholder: options.placeholder,
+		suggestionsKey: options.suggestionsKey,
 		read: (root) => getText(root, options.path) ?? "",
 		write: (root, value) => setText(root, options.path, value),
 	};

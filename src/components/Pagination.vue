@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import SelectInput from '#app/components/SelectInput.vue';
 import { computed } from 'vue';
 
 const props = withDefaults(defineProps<{
@@ -42,10 +43,10 @@ function goTo(target: number) {
   page.value = Math.min(Math.max(1, target), pageCount.value);
 }
 
-function onPageSizeChange(event: Event) {
+function onPageSizeChange(value: string) {
   // Keep the first visible item on screen when changing the page size
   const first = firstItem.value;
-  pageSize.value = Number((event.target as HTMLSelectElement).value);
+  pageSize.value = Number(value);
   page.value = Math.max(1, Math.ceil(first / pageSize.value));
 }
 </script>
@@ -67,9 +68,9 @@ function onPageSizeChange(event: Event) {
 
     <label class="page-size">
       Per page
-      <select :value="pageSize" @change="onPageSizeChange">
-        <option v-for="size in pageSizes" :key="size" :value="size">{{ size }}</option>
-      </select>
+      <SelectInput class="page-size" :model-value="String(pageSize)"
+                   :options="pageSizes.map(String)"
+                   @update:model-value="onPageSizeChange" />
     </label>
   </nav>
 </template>

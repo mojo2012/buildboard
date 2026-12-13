@@ -7,6 +7,7 @@ import ProjectOverview from '#app/components/ProjectOverview.vue';
 import Spinner from '#app/components/Spinner.vue';
 import Tabs, { type TabDefinition } from '#app/components/Tabs.vue';
 import ToolbarButton from '#app/components/toolbar/ToolbarButton.vue';
+import { itemTree, walkItems } from '#app/composables/useItemTree.ts';
 import { useJenkinsApi } from '#app/composables/useJenkinsApi.ts';
 import { getConfigSchema } from '#app/config/index.ts';
 import { parseConfigXml, serializeConfigXml } from '#app/config/xml.ts';
@@ -38,10 +39,33 @@ const savedMessage = ref(false);
 
 const schema = computed(() => (item.value ? getConfigSchema(item.value.type) : undefined));
 
-const tabs = computed<TabDefinition[]>(() => [
-  ...(schema.value ? [{ id: 'settings', label: 'Settings' }] : []),
-  { id: 'xml', label: 'XML' },
-]);
+/** Repository URLs used by other projects, as autocomplete suggestions */
+const repositorySuggestions = ref<string[]>([]);
+const serverSuggestions = ref<string[]>([]);
+const credentialSuggestions = ref<{ value: string; label: string }[]>([]);
+async function loadCredentialSuggestions() {
+  try {
+    const credentials = await jenkins.getCredentials();
+    credentialSuggestions.value = credentials.map((c) => ({ value: c.id, label: c.displayName }));
+  } catch { /* suggestions are best effort */ }
+}
+async function loadRepositorySuggestions() {
+  const names: string[] = [];
+  walkItems(itemTree.value, (candidate) => {
+    if (candidate.type === 'multibranch') names.push(candidate.fullName);
+  });
+  const found = new Set<string>();
+  const servers = new Set<string>();
+  await Promise.all(names.slice(0, 50).map(async (name) => {
+    try {
+      const config = await jenkins.getItemConfig(name);
+      for (const match of config.matchAll(/<(?:remote|repository)>([^<]+)</g)) found.add(match[1].trim());
+      for (const match of config.matchAll(/<serverUrl>([^<]+)</g)) servers.add(match[1].trim());
+    } catch { /* suggestions are best effort */ }
+  }));
+  repositorySuggestions.value = [...found].sort();
+  serverSuggestions.value = [...servers].sort();
+}
 
 const isDirty = computed(() => xml.value !== originalXml.value);
 
@@ -49,7 +73,8 @@ const mainTab = ref('');
 const mainTabs = computed<TabDefinition[]>(() => [
   ...(item.value?.type === 'multibranch' ? [{ id: 'overview', label: 'Overview' }] : []),
   // Marks unsaved changes, so they aren't forgotten while looking at the overview
-  { id: 'configuration', label: isDirty.value ? 'Configuration •' : 'Configuration' },
+  ...(schema.value ? [{ id: 'configuration', label: isDirty.value ? 'Configuration •' : 'Configuration' }] : []),
+  { id: 'xml', label: isDirty.value ? 'Configuration (XML) •' : 'Configuration (XML)' },
 ]);
 
 const isXmlValid = computed(() => {
@@ -141,6 +166,8 @@ onBeforeRouteUpdate(() => confirmLeave());
 onMounted(() => {
   window.addEventListener('beforeunload', onBeforeUnload);
   load();
+  void loadRepositorySuggestions();
+  void loadCredentialSuggestions();
 });
 
 onBeforeUnmount(() => window.removeEventListener('beforeunload', onBeforeUnload));
@@ -187,14 +214,26 @@ watch(xml, () => {
           <div v-else-if="saveError" class="message message-error">Saving failed: {{ saveError }}</div>
           <div v-else-if="savedMessage" class="message message-success">Configuration saved.</div>
 
-          <Tabs :tabs="tabs">
-            <template #settings>
-              <ConfigForm v-if="schema" v-model="xml" :schema="schema" />
-            </template>
-            <template #xml>
-              <XmlEditor v-model="xml" />
-            </template>
-          </Tabs>
+          <ConfigForm v-if="schema" v-model="xml" :schema="schema" :suggestions="{ repositories: repositorySuggestions, credentials: credentialSuggestions, servers: serverSuggestions }" />
+        </template>
+
+        <template #xml>
+          <div class="config-actions">
+            <ToolbarButton :action="{ id: 'configure', label: 'Configure in Jenkins', href: item.url + 'configure' }" />
+            <button type="button" class="btn" :disabled="!isDirty || isSaving" @click="discard">Discard changes</button>
+            <button type="button" class="btn btn-primary" :disabled="!isDirty || !isXmlValid || isSaving" @click="save">
+              {{ isSaving ? 'Saving...' : 'Save' }}
+            </button>
+          </div>
+
+          <div v-if="hasConflict" class="message message-error">
+            The configuration was changed in Jenkins in the meantime, so your changes were not saved.
+            <button type="button" class="btn" @click="load">Reload (discards your changes)</button>
+          </div>
+          <div v-else-if="saveError" class="message message-error">Saving failed: {{ saveError }}</div>
+          <div v-else-if="savedMessage" class="message message-success">Configuration saved.</div>
+
+          <XmlEditor v-model="xml" />
         </template>
       </Tabs>
     </div>

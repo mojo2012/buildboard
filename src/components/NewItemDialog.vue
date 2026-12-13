@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import SelectInput from '#app/components/SelectInput.vue';
 import { HttpError } from '#app/api/HttpError.ts';
 import type { JenkinsCredential } from '#app/api/JenkinsApi.ts';
 import { notifyActivityChanged } from '#app/composables/useActivitySignal.ts';
@@ -370,10 +371,9 @@ const folderLabel = (fullName: string) => displayPath(fullName);
           <div class="field">
             <label for="new-credentials">Credentials</label>
             <div>
-              <select id="new-credentials" v-model="credentialsId" :disabled="!hasRepository" @change="credentialsEdited = true">
-                <option value="">— none —</option>
-                <option v-for="c in repositoryCredentials" :key="c.id" :value="c.id">{{ c.displayName }}</option>
-              </select>
+              <SelectInput id="new-credentials" v-model="credentialsId" :disabled="!hasRepository"
+                           :options="[{ value: '', label: '— none —' }, ...repositoryCredentials.map((c) => ({ value: c.id, label: c.displayName }))]"
+                           @update:model-value="credentialsEdited = true" />
               <small v-if="credentialsError" class="field-error">Failed to load credentials: {{ credentialsError }}</small>
             </div>
           </div>
@@ -416,10 +416,8 @@ const folderLabel = (fullName: string) => displayPath(fullName);
         <div class="field">
           <label for="new-parent">Folder</label>
           <div>
-            <select id="new-parent" v-model="parent" :disabled="parentLocked">
-              <option value="">Jenkins (top level)</option>
-              <option v-for="folder in folders" :key="folder.fullName" :value="folder.fullName">{{ folderLabel(folder.fullName) }}</option>
-            </select>
+            <SelectInput id="new-parent" v-model="parent" :disabled="parentLocked"
+                         :options="[{ value: '', label: 'Jenkins (top level)' }, ...folders.map((folder) => ({ value: folder.fullName, label: folderLabel(folder.fullName) }))]" />
             <small v-if="parentLocked" class="field-help">Created in this folder (opened from its menu).</small>
           </div>
         </div>

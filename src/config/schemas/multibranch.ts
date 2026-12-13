@@ -43,6 +43,7 @@ function traitCredentialsField(id: string, label: string, classSuffix: string, h
 	return {
 		id,
 		type: "text",
+		suggestionsKey: "credentials",
 		label,
 		help,
 		isAvailable: (root) => findTrait(root, classSuffix) !== null,
@@ -63,15 +64,16 @@ export const multibranchSchema: ConfigSchema = {
 			description: "Only the first branch source is shown. Additional sources can be edited in the XML tab.",
 			isAvailable: ifPresent(SOURCE),
 			fields: [
-				textField({ label: "Server URL", path: `${SOURCE}/serverUrl`, onlyIfPresent: true }),
-				textField({ label: "Repository URL", path: `${SOURCE}/remote`, onlyIfPresent: true }),
+				textField({ label: "Server URL", path: `${SOURCE}/serverUrl`, onlyIfPresent: true, suggestionsKey: "servers" }),
+				textField({ label: "Repository URL", path: `${SOURCE}/remote`, onlyIfPresent: true, suggestionsKey: "repositories" }),
 				textField({ label: "Owner", path: `${SOURCE}/repoOwner`, onlyIfPresent: true }),
-				textField({ label: "Repository", path: `${SOURCE}/repository`, onlyIfPresent: true }),
+				textField({ label: "Repository", path: `${SOURCE}/repository`, onlyIfPresent: true, suggestionsKey: "repositories" }),
 				textField({
 					label: "Credentials",
 					path: `${SOURCE}/credentialsId`,
 					onlyIfPresent: true,
 					help: "ID of the Jenkins credentials used to scan the repository.",
+					suggestionsKey: "credentials",
 				}),
 				traitStrategyField("branchDiscovery", "Discover branches", ".BranchDiscoveryTrait", [
 					{ value: "1", label: "Exclude branches that are also filed as PRs" },
@@ -122,7 +124,7 @@ export const multibranchSchema: ConfigSchema = {
 					help: "Agent label used for docker-based pipeline stages.",
 				}),
 				textField({ label: "Docker registry URL", path: `${DOCKER_CONFIG}/registry/url` }),
-				textField({ label: "Registry credentials", path: `${DOCKER_CONFIG}/registry/credentialsId` }),
+				textField({ label: "Registry credentials", path: `${DOCKER_CONFIG}/registry/credentialsId`, suggestionsKey: "credentials" }),
 			],
 		},
 	],

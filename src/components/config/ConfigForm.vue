@@ -2,10 +2,13 @@
 import { errorMessage } from '#app/utils/errors.ts';
 import type { ConfigField, ConfigSchema, SelectOption } from '#app/config/schema.ts';
 import { modifyConfigXml, parseConfigXml } from '#app/config/xml.ts';
+import SelectInput from '#app/components/SelectInput.vue';
 import { computed } from 'vue';
 
 const props = defineProps<{
   schema: ConfigSchema;
+  /** Autocomplete suggestions by key, supplied by the view */
+  suggestions?: Record<string, (string | SelectOption)[]>;
 }>();
 
 // The config.xml is the single source of truth: fields read from it and write back into it
@@ -77,6 +80,11 @@ function onNumberInput(field: ConfigField, event: Event) {
                     :placeholder="field.placeholder" :value="valueOf(field) as string"
                     @input="update(field, ($event.target as HTMLTextAreaElement).value)"></textarea>
 
+          <SelectInput editable v-else-if="field.type === 'text' && field.suggestionsKey"
+                             :id="'field-' + field.id" :placeholder="field.placeholder"
+                             :model-value="valueOf(field) as string"
+                             :options="props.suggestions?.[field.suggestionsKey] ?? []"
+                             @update:model-value="update(field, $event)" />
           <input v-else-if="field.type === 'text'" :id="'field-' + field.id" type="text"
                  :placeholder="field.placeholder" :value="valueOf(field) as string"
                  @input="update(field, ($event.target as HTMLInputElement).value)" />
@@ -85,10 +93,9 @@ function onNumberInput(field: ConfigField, event: Event) {
                  :min="field.min" :placeholder="field.placeholder" :value="valueOf(field) ?? ''"
                  @input="onNumberInput(field, $event)" />
 
-          <select v-else-if="field.type === 'select'" :id="'field-' + field.id" :value="valueOf(field) as string"
-                  @change="update(field, ($event.target as HTMLSelectElement).value)">
-            <option v-for="option in optionsOf(field)" :key="option.value" :value="option.value">{{ option.label }}</option>
-          </select>
+          <SelectInput v-else-if="field.type === 'select'" :id="'field-' + field.id"
+                       :model-value="valueOf(field) as string" :options="optionsOf(field)"
+                       @update:model-value="update(field, $event)" />
         </template>
 
         <small v-if="field.help" class="field-help">{{ field.help }}</small>

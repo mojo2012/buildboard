@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import SelectInput from '#app/components/SelectInput.vue';
 import type { JenkinsParameterDefinition, JenkinsParameterValues } from '#app/api/JenkinsApi.ts';
 
 /**
@@ -57,10 +58,9 @@ export function defaultParameterValues(parameters: JenkinsParameterDefinition[])
       <template v-else>
         <label class="param-name" :for="'param-' + param.name">{{ param.name }}</label>
 
-        <select v-if="kind(param) === 'choice'" :id="'param-' + param.name" :disabled="disabled"
-                :value="values[param.name]" @change="set(param.name, ($event.target as HTMLSelectElement).value)">
-          <option v-for="choice in param.choices ?? []" :key="choice" :value="choice">{{ choice }}</option>
-        </select>
+        <SelectInput v-if="kind(param) === 'choice'" :id="'param-' + param.name" :disabled="disabled"
+                     :model-value="String(values[param.name])" :options="param.choices ?? []"
+                     @update:model-value="set(param.name, $event)" />
 
         <textarea v-else-if="kind(param) === 'text'" :id="'param-' + param.name" rows="3" :disabled="disabled"
                   :value="values[param.name] as string" @input="set(param.name, ($event.target as HTMLTextAreaElement).value)"></textarea>
