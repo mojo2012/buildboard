@@ -64,6 +64,15 @@ The plugin uses the browser's Jenkins session, so every user works with their ow
 permissions. No API token is needed. See [jenkins-plugin/README.md](jenkins-plugin/README.md) for
 details and for running a throwaway Jenkins with the plugin locally.
 
+#### Automatic updates via update site
+
+Releases publish a signed `update-center.json`. Register it once as an
+additional update site (id `buildboard`, URL
+`https://github.com/mojo2012/buildboard/releases/latest/download/update-center.json`,
+via the UpdateSites Manager plugin) and copy the [public certificate](docs/buildboard-update-center.crt) into
+`JENKINS_HOME/update-center-rootCAs/`; Jenkins then offers new Buildboard
+versions in the plugin manager. Details: [docs/update-site.md](docs/update-site.md).
+
 ### Run standalone with Docker
 
 Buildboard can run in its own container, without the Jenkins plugin:

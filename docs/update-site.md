@@ -17,5 +17,5 @@ manager like any other plugin update.
 The update site is signed with the Buildboard update-center certificate
 (private key and certificate are GitHub Actions secrets
 `UPDATE_CENTER_KEY` / `UPDATE_CENTER_CERT`). Jenkins must trust it:
-copy the certificate (`buildboard-update-center.crt`) into
+copy the certificate ([buildboard-update-center.crt](buildboard-update-center.crt)) into
 `JENKINS_HOME/update-center-rootCAs/` and restart Jenkins.
