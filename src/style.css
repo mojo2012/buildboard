@@ -69,10 +69,15 @@ button:disabled {
   cursor: default;
 }
 
-/* Focus ring only for keyboard navigation (not after mouse clicks), in the app's dark accent */
-button:focus {
+/* Focus ring only for keyboard navigation, or while the mouse is pressed;
+   after a mouse click it must not stay */
+button:focus-visible,
+button:active {
   outline: 2px solid #222;
   outline-offset: -1px;
+}
+button:focus:not(:focus-visible):not(:active) {
+  outline: none;
 }
 
 
@@ -92,9 +97,6 @@ button:focus {
   white-space: nowrap;
 }
 
-.btn:hover:not(:disabled) {
-  border-color: var(--color-grey-dark);
-}
 
 .btn:disabled {
   opacity: 0.5;
@@ -108,9 +110,6 @@ button:focus {
   font-weight: 600;
 }
 
-.btn-primary:hover:not(:disabled) {
-  border-color: var(--primary-border-color-strong);
-}
 
 /* Boxed feedback, e.g. after saving */
 .message {

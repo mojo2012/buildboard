@@ -107,7 +107,7 @@ function close() {
           </li>
         </ul>
 
-        <button v-if="IS_STANDALONE" type="button" class="logout-button" @click="logoutStandalone">
+        <button v-if="IS_STANDALONE" type="button" class="btn logout-button" @click="logoutStandalone">
           Log out
         </button>
       </template>
@@ -229,19 +229,10 @@ ul {
 }
 
 .logout-button {
-  display: block;
+  display: flex;
+  justify-content: center;
   width: calc(100% - 1.5rem);
   margin: 0.35rem 0.75rem 0.75rem;
-  padding: 0.5rem;
-  border: 1px solid var(--color-grey-dark);
-  border-radius: 0.4rem;
-  background: none;
-  font: inherit;
-  cursor: pointer;
-}
-
-.logout-button:hover {
-  background: var(--primary-background-color);
 }
 
 .dropdown-error {

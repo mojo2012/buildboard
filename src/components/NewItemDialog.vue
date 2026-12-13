@@ -281,7 +281,7 @@ const folderLabel = (fullName: string) => displayPath(fullName);
 </script>
 
 <template>
-  <dialog ref="dialog" class="new-item-dialog" aria-labelledby="new-item-title" @cancel="onCancel">
+  <dialog ref="dialog" class="new-item-dialog" aria-labelledby="new-item-title" @cancel="onCancel" @click.self="close">
     <header class="dialog-header">
       <h2 id="new-item-title">New item</h2>
       <button type="button" class="close-button" title="Cancel" aria-label="Cancel" :disabled="isCreating" @click="close">

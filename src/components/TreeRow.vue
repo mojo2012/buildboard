@@ -88,4 +88,8 @@ defineEmits<{ toggle: []; label: [] }>();
   background: var(--primary-background-color); color: var(--color-muted);
   font-size: 0.8rem; font-weight: normal;
 }
+/* Action icons never show a focus outline on click */
+:slotted(.item-star:focus), :slotted(.item-add:focus), :slotted(.item-remove:focus) {
+  outline: none;
+}
 </style>
