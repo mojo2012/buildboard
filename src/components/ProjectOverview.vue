@@ -388,7 +388,7 @@ onMounted(async () => {
 
   /* Same placement as the build list: name + status badge first, meta line below */
   .branch-row {
-    grid-template-columns: minmax(0, 1fr) auto auto auto;
+    grid-template-columns: minmax(0, 1fr) auto 4.75rem auto;
     grid-template-areas: "name status started actions";
     column-gap: 0.5rem;
     row-gap: 0.25rem;
