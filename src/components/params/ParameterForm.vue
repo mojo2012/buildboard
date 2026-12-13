@@ -122,4 +122,11 @@ select,
 textarea {
   width: 100%;
 }
+/* Mobile: label above the control instead of beside it */
+@media (max-width: 768px) {
+  .param {
+    grid-template-columns: 1fr;
+    row-gap: 0.25rem;
+  }
+}
 </style>

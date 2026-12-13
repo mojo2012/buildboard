@@ -49,13 +49,17 @@ const text = computed(() => {
   display: inline-flex;
   justify-content: center;
   align-items: center;
-  padding: 0.1em 0.9em;
+  padding: 0.1em 0.4em;
   border-radius: 1em;
   font-size: 0.95em;
   font-weight: 600;
   letter-spacing: 0.02em;
   text-align: center;
-  min-width: 7em;
+  /* Fixed width, so badges line up in a column whatever the label */
+  width: 8.75em;
+  box-sizing: border-box;
+  line-height: 1.4;
+  vertical-align: middle;
   white-space: nowrap;
 }
 

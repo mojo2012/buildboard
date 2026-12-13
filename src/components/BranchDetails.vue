@@ -180,7 +180,7 @@ const jobOf = (build: JenkinsBuild): string => fullNameFromUrl(build.url);
 
 const buildTabs: TabDefinition[] = [
   { id: 'details', label: 'Details' },
-  { id: 'console', label: 'Console Output' },
+  { id: 'console', label: 'Log' },
   { id: 'parameters', label: 'Parameters' },
 ];
 
@@ -237,12 +237,12 @@ watch(() => props.builds, (builds) => {
   display: grid;
   column-gap: 1rem;
   /* expand | # | status | duration | user | started | actions */
-  grid-template-columns: 2.5em max-content minmax(7em, max-content) minmax(5em, max-content) fit-content(14em) minmax(5.5em, 1fr) max-content;
+  grid-template-columns: 1.75em max-content minmax(7em, max-content) minmax(5em, max-content) fit-content(14em) minmax(5.5em, 1fr) max-content;
 }
 
 .build-list.with-job {
   /* expand | project | # | status | duration | user | started | actions */
-  grid-template-columns: 2.5em minmax(10em, 1fr) max-content minmax(7em, max-content) minmax(5em, max-content) fit-content(10em) minmax(5.5em, max-content) max-content;
+  grid-template-columns: 1.75em minmax(10em, 1fr) max-content minmax(7em, max-content) minmax(5em, max-content) fit-content(10em) minmax(5.5em, max-content) max-content;
 }
 
 /* Narrow lists drop columns instead of wrapping or overflowing: first the user, then the duration */
@@ -252,7 +252,7 @@ watch(() => props.builds, (builds) => {
 
 @container (max-width: 38em) {
   .build-list:not(.with-job) {
-    grid-template-columns: 2.5em max-content minmax(7em, max-content) minmax(5em, max-content) minmax(5.5em, 1fr) max-content;
+    grid-template-columns: 1.75em max-content minmax(7em, max-content) minmax(5em, max-content) minmax(5.5em, 1fr) max-content;
   }
 
   .build-list:not(.with-job) .build-user {
@@ -262,7 +262,7 @@ watch(() => props.builds, (builds) => {
 
 @container (max-width: 32em) {
   .build-list:not(.with-job) {
-    grid-template-columns: 2.5em max-content minmax(7em, max-content) minmax(5.5em, 1fr) max-content;
+    grid-template-columns: 1.75em max-content minmax(7em, max-content) minmax(5.5em, 1fr) max-content;
   }
 
   .build-list:not(.with-job) .build-duration {
@@ -272,7 +272,7 @@ watch(() => props.builds, (builds) => {
 
 @container (max-width: 52em) {
   .build-list.with-job {
-    grid-template-columns: 2.5em minmax(10em, 1fr) max-content minmax(7em, max-content) minmax(5em, max-content) minmax(5.5em, max-content) max-content;
+    grid-template-columns: 1.75em minmax(10em, 1fr) max-content minmax(7em, max-content) minmax(5em, max-content) minmax(5.5em, max-content) max-content;
   }
 
   .build-list.with-job .build-user {
@@ -282,7 +282,7 @@ watch(() => props.builds, (builds) => {
 
 @container (max-width: 48em) {
   .build-list.with-job {
-    grid-template-columns: 2.5em minmax(6em, 1fr) max-content minmax(7em, max-content) minmax(5.5em, max-content) max-content;
+    grid-template-columns: 1.75em minmax(6em, 1fr) max-content minmax(7em, max-content) minmax(5.5em, max-content) max-content;
   }
 
   .build-list.with-job .build-duration {
@@ -310,7 +310,8 @@ watch(() => props.builds, (builds) => {
   display: grid;
   grid-column: 1 / -1;
   grid-template-columns: subgrid;
-  padding: 0.5rem 0;
+  /* Chevron and action icon inset from the edges, text slightly indented */
+  padding: 0.5rem;
   border-bottom: 1px solid #ccc;
   align-items: center;
 }
@@ -454,12 +455,85 @@ watch(() => props.builds, (builds) => {
   pointer-events: none;
 }
 
+/*
+ * Narrow (mobile): no columns side by side and no horizontal scrolling. Each build
+ * becomes a stacked row: the project (or build number and status) first, the rest
+ * as a quieter meta line below it. The column header goes away.
+ */
+/* Same list inset as the project/folder lists, so badges sit at the same x in every list */
+@media (max-width: 768px) {
+  .branch-details {
+    padding-inline: 0;
+  }
+}
+
+@container (max-width: 40em) {
+  .build-list,
+  .build-list.with-job {
+    display: block;
+  }
+
+  .build-header {
+    display: none;
+  }
+
+  .build-row {
+    display: grid;
+    grid-template-columns: 1.25rem 3.25rem 1fr 4.75rem 2rem;
+    grid-template-areas:
+      "expand number result start actions"
+      "expand duration user user user";
+    column-gap: 0.5rem;
+    row-gap: 0.2rem;
+    padding-inline: 0.25rem;
+  }
+
+  .build-list.with-job .build-row {
+    grid-template-areas:
+      "expand job job start actions"
+      "expand duration result start actions";
+  }
+
+  .build-expand { grid-area: expand; }
+  .build-job { grid-area: job; }
+  .build-number { grid-area: number; }
+  .build-result { grid-area: result; display: flex; align-items: center; justify-content: flex-end; }
+  .build-duration { grid-area: duration; display: flex; }
+  .build-user { grid-area: user; display: block; }
+  .build-start { grid-area: start; text-align: right; }
+  .build-actions { grid-area: actions; display: flex; justify-content: center; }
+
+  /* The meta line is quieter than the first line */
+  .build-list.with-job .build-number,
+  .build-duration,
+  .build-user,
+  .build-start {
+    color: #666;
+    font-size: 0.9em;
+  }
+
+  .expand-btn {
+    width: 1.25rem;
+    height: 1.25rem;
+  }
+
+  /* Flush with the chevron: no wasted indent on mobile, smaller text */
+  .build-list .build-log-row {
+    padding: 0 0.25rem;
+    font-size: 0.9rem;
+  }
+
+  .build-log-row :deep(.tab-button) {
+    padding: 0.4rem 0.6rem;
+  }
+}
+
 /* The expanded build spans the whole width of the list's grid */
 .build-log-row {
   grid-column: 1 / -1;
   min-width: 0;
   background-color: #f9f9f9;
-  padding: 0 1rem 0 3.5rem;
+  padding: 0 1rem 0 3rem;
   border-bottom: 1px solid #ddd;
 }
 

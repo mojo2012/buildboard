@@ -311,6 +311,9 @@ const canScroll = ref(false);
 function updateCanScroll() {
   const el = logElement.value;
   canScroll.value = !!el && el.scrollHeight > el.clientHeight + 1;
+  // Overlay scrollbars (mobile) take no width, classic ones (desktop) do:
+  // the buttons measure their right offset from the scrollbar's inner edge
+  el?.parentElement?.style.setProperty('--scrollbar-width', `${el.offsetWidth - el.clientWidth}px`);
 }
 
 // Content changes re-render the component; width changes (window resize) don't
@@ -322,6 +325,129 @@ watch(logElement, (el, previous) => {
   updateCanScroll();
 });
 onUnmounted(() => logResize.disconnect());
+
+/* ----- Search in the log ----- */
+const searchOpen = ref(false);
+const searchQuery = ref('');
+const searchInput = useTemplateRef<HTMLInputElement>('searchInput');
+const currentMatch = ref(0);
+
+interface SearchMatch { rowKey: string; occurrence: number }
+
+/** Text a row is searched in */
+function rowText(row: Row): string {
+  return row.type === 'header' ? row.block.title : row.type === 'segment' || row.type === 'message' ? row.text : '';
+}
+
+const matches = computed<SearchMatch[]>(() => {
+  const query = searchQuery.value.trim().toLowerCase();
+  if (!searchOpen.value || !query) return [];
+  const result: SearchMatch[] = [];
+  const scan = (rowKey: string, text: string) => {
+    const haystack = text.toLowerCase();
+    let occurrence = 0;
+    for (let at = haystack.indexOf(query); at !== -1; at = haystack.indexOf(query, at + query.length)) {
+      result.push({ rowKey, occurrence: occurrence++ });
+    }
+  };
+  if (showRaw.value) scan('raw', rawOutput.value);
+  else rows.value.forEach((row) => scan(row.key, rowText(row)));
+  return result;
+});
+
+const matchIndexByKey = computed(() => {
+  const map = new Map<string, number>();
+  matches.value.forEach((match, index) => map.set(`${match.rowKey}#${match.occurrence}`, index));
+  return map;
+});
+
+interface TextPart { text: string; matchIndex?: number }
+
+/** Splits text into plain and highlighted parts for the current search */
+function highlightParts(rowKey: string, text: string): TextPart[] {
+  const query = searchQuery.value.trim();
+  if (!searchOpen.value || !query) return [{ text }];
+  const haystack = text.toLowerCase();
+  const needle = query.toLowerCase();
+  const parts: TextPart[] = [];
+  let from = 0;
+  let occurrence = 0;
+  for (let at = haystack.indexOf(needle); at !== -1; at = haystack.indexOf(needle, at + needle.length)) {
+    if (at > from) parts.push({ text: text.slice(from, at) });
+    parts.push({ text: text.slice(at, at + needle.length), matchIndex: matchIndexByKey.value.get(`${rowKey}#${occurrence++}`) });
+    from = at + needle.length;
+  }
+  if (from < text.length) parts.push({ text: text.slice(from) });
+  return parts.length ? parts : [{ text }];
+}
+
+async function scrollToMatch(index: number) {
+  if (!matches.value.length) return;
+  currentMatch.value = (index + matches.value.length) % matches.value.length;
+  await nextTick();
+  const el = logElement.value;
+  const mark = el?.querySelector<HTMLElement>(`[data-match="${currentMatch.value}"]`);
+  if (!el || !mark) return;
+  const top = mark.offsetTop - el.clientHeight / 2 + mark.offsetHeight / 2;
+  el.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
+}
+
+function stepMatch(delta: number) {
+  scrollToMatch(currentMatch.value + delta);
+}
+
+/*
+ * Searching expands every block (and the live window), so hits in collapsed
+ * blocks become visible; their flow node logs then load and matches update.
+ */
+let searchExpandedFor = '';
+watch(searchQuery, async (query) => {
+  if (!searchOpen.value || !query.trim()) return;
+  if (searchExpandedFor !== query) {
+    searchExpandedFor = query;
+    expandAll();
+    parser.blocks().forEach((block) => showAllLines.add(block.id));
+  }
+  currentMatch.value = 0;
+  await nextTick();
+  scrollToMatch(0);
+});
+
+// Matches can appear later, when flow node logs of expanded blocks finish loading
+watch(matches, (now, before) => {
+  if (searchOpen.value && searchQuery.value.trim() && before.length === 0 && now.length > 0) scrollToMatch(0);
+  if (currentMatch.value >= now.length) currentMatch.value = Math.max(0, now.length - 1);
+});
+
+async function openSearch() {
+  searchOpen.value = true;
+  await nextTick();
+  searchInput.value?.focus();
+  searchInput.value?.select();
+  if (searchQuery.value.trim()) scrollToMatch(currentMatch.value);
+}
+
+function closeSearch() {
+  searchOpen.value = false;
+  searchQuery.value = '';
+  searchExpandedFor = '';
+}
+
+function onLogKeydown(event: KeyboardEvent) {
+  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'f') {
+    event.preventDefault();
+    openSearch();
+  }
+}
+
+function onSearchKeydown(event: KeyboardEvent) {
+  if (event.key === 'Enter') {
+    event.preventDefault();
+    stepMatch(event.shiftKey ? -1 : 1);
+  } else if (event.key === 'Escape') {
+    closeSearch();
+  }
+}
 
 function scrollLog(to: 'top' | 'bottom') {
   const el = logElement.value;
@@ -402,14 +528,37 @@ onUnmounted(() => {
       <a :href="build.url + 'console'" target="_blank" rel="noopener">Open in Jenkins</a>
     </div>
     <div v-if="error" class="console-error">Failed to load console output: {{ error }}</div>
-    <div v-else class="console-frame">
-      <div v-if="canScroll" class="console-jump">
-        <button type="button" title="Jump to top" aria-label="Jump to top" @click="scrollLog('top')">↑</button>
-        <button type="button" title="Jump to bottom" aria-label="Jump to bottom" @click="scrollLog('bottom')">↓</button>
+    <div v-else class="console-frame" @keydown="onLogKeydown">
+      <div v-if="searchOpen" class="log-search">
+        <input ref="searchInput" v-model="searchQuery" type="search" placeholder="Search in log"
+               aria-label="Search in log" @keydown="onSearchKeydown" />
+        <span class="log-search-count">
+          {{ !searchQuery.trim() ? '' : matches.length ? `${currentMatch + 1}/${matches.length}` : 'No results' }}
+        </span>
+        <button type="button" title="Previous result" aria-label="Previous result" :disabled="!matches.length" @click="stepMatch(-1)">↑</button>
+        <button type="button" title="Next result" aria-label="Next result" :disabled="!matches.length" @click="stepMatch(1)">↓</button>
       </div>
-      <pre v-if="isLoading || showRaw || !rawOutput" ref="log" class="console-log">{{
+      <div class="console-jump">
+        <button type="button" title="Search in log" aria-label="Search in log" :aria-expanded="searchOpen"
+                @click="searchOpen ? closeSearch() : openSearch()">
+          <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><circle cx="7" cy="7" r="4.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M10.5 10.5 L14 14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+        </button>
+        <a :href="jenkins.buildConsoleTextUrl(build)" target="_blank" rel="noopener"
+           title="Open log as plain text in a new tab" aria-label="Open log as plain text in a new tab">
+          <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M6 3 H3 a1 1 0 0 0 -1 1 v9 a1 1 0 0 0 1 1 h9 a1 1 0 0 0 1 -1 V10 M9 2 h5 v5 M14 2 L8.5 7.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </a>
+        <template v-if="canScroll">
+          <button type="button" title="Jump to top" aria-label="Jump to top" @click="scrollLog('top')">↑</button>
+          <button type="button" title="Jump to bottom" aria-label="Jump to bottom" @click="scrollLog('bottom')">↓</button>
+        </template>
+      </div>
+      <pre v-if="isLoading || showRaw || !rawOutput" ref="log" class="console-log"><template
+        v-if="!isLoading && rawOutput && searchOpen && searchQuery.trim()"
+      ><template v-for="(part, i) in highlightParts('raw', rawOutput)" :key="i"><mark
+          v-if="part.matchIndex !== undefined" :data-match="part.matchIndex"
+          :class="{ current: part.matchIndex === currentMatch }">{{ part.text }}</mark><template v-else>{{ part.text }}</template></template></template><template v-else>{{
         isLoading ? 'Loading console log...' : (rawOutput || '(empty)')
-      }}</pre>
+      }}</template></pre>
       <div v-else ref="log" class="console-log">
         <template v-for="row in rows" :key="row.key">
           <button
@@ -427,7 +576,9 @@ onUnmounted(() => {
           >
             <span class="log-chevron">{{ isEmpty(row.block) ? '' : expanded.has(row.block.id) ? '▾' : '▸' }}</span>
             <span v-if="row.block.kind === 'branch'" class="log-kind">parallel</span>
-            <span class="log-title">{{ row.block.title }}</span>
+            <span class="log-title"><template v-for="(part, i) in highlightParts(row.key, row.block.title)" :key="i"><mark
+              v-if="part.matchIndex !== undefined" :data-match="part.matchIndex"
+              :class="{ current: part.matchIndex === currentMatch }">{{ part.text }}</mark><template v-else>{{ part.text }}</template></template></span>
             <span v-if="row.block.skipReason" class="log-note">skipped due to {{ row.block.skipReason }}</span>
             <span v-else-if="row.block.open && isStreaming" class="log-note running">running…</span>
             <span v-if="!expanded.has(row.block.id) && row.block.lineCount" class="log-note">
@@ -439,7 +590,10 @@ onUnmounted(() => {
                   @click="showAllLines.add(row.block.id)">
             ↑ {{ row.hidden === undefined ? 'Show earlier lines' : `Show ${row.hidden} earlier ${row.hidden === 1 ? 'line' : 'lines'}` }}
           </button>
-          <div v-else-if="row.type === 'segment'" class="log-segment" :class="row.kind" :style="{ '--depth': row.depth }">{{ row.text }}</div>
+          <div v-else-if="row.type === 'segment'" class="log-segment" :class="row.kind" :style="{ '--depth': row.depth }"><template
+            v-for="(part, i) in highlightParts(row.key, row.text)" :key="i"><mark
+              v-if="part.matchIndex !== undefined" :data-match="part.matchIndex"
+              :class="{ current: part.matchIndex === currentMatch }">{{ part.text }}</mark><template v-else>{{ part.text }}</template></template></div>
           <div v-else class="log-segment log-message" :style="{ '--depth': row.depth }">{{ row.text }}</div>
         </template>
       </div>
@@ -489,12 +643,21 @@ label.console-action {
 
 .console-jump {
   position: absolute;
-  top: 0.4rem;
-  right: 1.1rem;
+  top: 0.5rem;
+  right: calc(0.5rem + var(--scrollbar-width, 0px));
   z-index: 1;
   display: flex;
   flex-direction: column;
   gap: 0.25rem;
+}
+
+.console-jump button,
+.console-jump a {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+  box-sizing: border-box;
 }
 
 .console-jump button {
@@ -512,9 +675,92 @@ label.console-action {
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.6);
 }
 
-.console-jump button:hover {
+.console-jump a {
+  width: 1.9rem;
+  height: 1.9rem;
+  border: 1px solid #888;
+  border-radius: 4px;
+  background: #4a4a4a;
+  color: #fff;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.6);
+}
+
+.console-jump button:hover,
+.console-jump a:hover {
   background: #666;
   border-color: #bbb;
+}
+
+/* Search bar over the full width of the log frame */
+.log-search {
+  position: absolute;
+  top: 0.5rem;
+  left: 0.5rem;
+  /* Leaves the button rail (search/export/arrows) free: clicking search again closes */
+  right: calc(0.5rem + var(--scrollbar-width, 0px) + 1.9rem + 0.35rem);
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.35rem 0.5rem;
+  border: 1px solid #888;
+  border-radius: 4px;
+  background: #2d2d2d;
+  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.6);
+}
+
+.log-search input {
+  flex: 1;
+  min-width: 0;
+  height: 1.9rem;
+  padding: 0 0.5rem;
+  border: 1px solid #666;
+  border-radius: 4px;
+  background: #1e1e1e;
+  color: #fff;
+  font: inherit;
+  font-size: 0.9rem;
+}
+
+.log-search-count {
+  color: #bbb;
+  font-size: 0.85rem;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.log-search button {
+  width: 1.9rem;
+  height: 1.9rem;
+  flex: 0 0 auto;
+  padding: 0;
+  border: 1px solid #666;
+  border-radius: 4px;
+  background: #4a4a4a;
+  color: #fff;
+  font-size: 0.95rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.log-search button:hover:not(:disabled) {
+  background: #666;
+}
+
+.log-search button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.console-log mark {
+  background: #8a6d00;
+  color: #fff;
+  border-radius: 2px;
+}
+
+.console-log mark.current {
+  background: #e8a33d;
+  color: #1e1e1e;
 }
 
 .console-log {

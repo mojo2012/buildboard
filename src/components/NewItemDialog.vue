@@ -298,7 +298,7 @@ const folderLabel = (fullName: string) => displayPath(fullName);
             :class="{ active: s.id === step, done: index < stepIndex }">
           <button type="button" :disabled="index >= stepIndex" @click="goTo(s.id)">
             <span class="step-number">{{ index + 1 }}</span>
-            {{ s.label }}
+            <span class="step-label">{{ s.label }}</span>
           </button>
         </li>
       </ol>
@@ -661,6 +661,44 @@ h3 {
   color: white;
 }
 
+/* Mobile: the stepper fits the dialog width; only the active step keeps its label */
+@media (max-width: 768px) {
+  .stepper {
+    margin-left: 0;
+  }
+
+  .stepper li {
+    min-width: 0;
+  }
+
+  .stepper li + li {
+    flex: 1;
+  }
+
+  .stepper li + li::before {
+    flex: 1;
+    width: auto;
+    min-width: 0.75rem;
+  }
+
+  .stepper button {
+    padding: 0.2rem;
+    white-space: nowrap;
+  }
+
+  .stepper li:not(.active) .step-label {
+    display: none;
+  }
+
+  .dialog-body {
+    padding: 1rem;
+  }
+
+  .type-list {
+    grid-template-columns: 1fr;
+  }
+}
+
 /* ----- Type cards ----- */
 
 .type-list {
@@ -900,4 +938,11 @@ input.short {
   margin-left: 0;
 }
 
+/* Mobile: label above the control instead of beside it */
+@media (max-width: 768px) {
+  .field {
+    grid-template-columns: 1fr;
+    row-gap: 0.25rem;
+  }
+}
 </style>

@@ -852,6 +852,12 @@ export class JenkinsApi {
 		};
 	}
 
+	/** URL of the build log as plain text file (consoleText), through the base URL/proxy */
+	public buildConsoleTextUrl(build: JenkinsBuild): string {
+		const textUrl = new URL("consoleText", build.url).toString();
+		return new URL("." + this.toApiPath(textUrl), this.baseUrl).toString();
+	}
+
 	/**
 	 * Streams the console log of a build: calls onData for every new chunk and keeps
 	 * polling as long as Jenkins reports more data. Returns a function to stop polling.

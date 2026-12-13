@@ -9,6 +9,8 @@ const SIDEBAR_MAX_WIDTH = 600;
 /** The sidebar never takes more than this share of the window */
 const SIDEBAR_MAX_SHARE = 0.6;
 const KEYBOARD_STEP = 20;
+/** At or below this window width the sidebar is a full-width overlay, hidden by default */
+export const SIDEBAR_MOBILE_QUERY = "(max-width: 768px)";
 
 interface StoredState {
 	visible: boolean;
@@ -37,13 +39,22 @@ function clampWidth(width: number): number {
  */
 export function useSidebar() {
 	const initial = loadState();
-	const visible = ref(initial.visible);
+	const mobileQuery = window.matchMedia(SIDEBAR_MOBILE_QUERY);
+	const isMobile = ref(mobileQuery.matches);
+	// Mobile: hidden by default, whatever the desktop preference says
+	const visible = ref(isMobile.value ? false : initial.visible);
 	const width = ref(clampWidth(initial.width));
 	const isResizing = ref(false);
 
 	watch([visible, width], () => {
-		writeStored(STORAGE_KEY, { visible: visible.value, width: width.value });
+		// The mobile overlay state is not the desktop preference
+		if (!isMobile.value) writeStored(STORAGE_KEY, { visible: visible.value, width: width.value });
 	});
+
+	const onMobileChange = (event: MediaQueryListEvent) => {
+		isMobile.value = event.matches;
+		visible.value = event.matches ? false : loadState().visible;
+	};
 
 	function toggle() {
 		visible.value = !visible.value;
@@ -92,8 +103,19 @@ export function useSidebar() {
 	const onWindowResize = () => {
 		width.value = clampWidth(width.value);
 	};
-	onMounted(() => window.addEventListener("resize", onWindowResize));
-	onUnmounted(() => window.removeEventListener("resize", onWindowResize));
+	onMounted(() => {
+		window.addEventListener("resize", onWindowResize);
+		mobileQuery.addEventListener("change", onMobileChange);
+	});
+	onUnmounted(() => {
+		window.removeEventListener("resize", onWindowResize);
+		mobileQuery.removeEventListener("change", onMobileChange);
+	});
 
-	return { visible, width, isResizing, toggle, startResize, onResizeKey, resetWidth, maxWidth };
+	/** Mobile: navigating somewhere closes the overlay (expanding via chevron does not) */
+	function closeOnMobile() {
+		if (isMobile.value) visible.value = false;
+	}
+
+	return { visible, width, isMobile, isResizing, toggle, closeOnMobile, startResize, onResizeKey, resetWidth, maxWidth };
 }

@@ -171,4 +171,11 @@ input[type="number"] {
   white-space: pre-wrap;
   font-size: 0.85rem;
 }
+/* Mobile: label above the control instead of beside it */
+@media (max-width: 768px) {
+  .config-field {
+    grid-template-columns: 1fr;
+    row-gap: 0.25rem;
+  }
+}
 </style>
