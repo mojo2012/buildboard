@@ -2,7 +2,7 @@ name: Build
 
 on:
   push:
-    branches: [main]
+    branches: ['**']
   pull_request:
   workflow_dispatch:
 
@@ -30,6 +30,12 @@ jobs:
 
       - name: Install npm dependencies
         run: npm ci
+
+      - name: Test standalone server
+        run: npm run test:standalone
+
+      - name: Build standalone
+        run: npm run build:standalone
 
       - uses: actions/setup-java@v6
         with:
