@@ -396,7 +396,7 @@ onMounted(async () => {
   }
 
   .branch-name { grid-area: name; }
-  .branch-row > div:nth-child(2) { grid-area: status; display: flex; align-items: center; }
+  .branch-row > div:nth-child(2) { grid-area: status; display: flex; align-items: center; justify-content: flex-end; }
   .build-number { grid-area: number; }
   .scan-log { grid-area: number; }
   .duration { grid-area: duration; }
