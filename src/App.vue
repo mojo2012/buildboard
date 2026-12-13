@@ -418,7 +418,7 @@ aside > * {
 .resize-handle:focus-visible,
 .resizing .resize-handle {
   outline: none;
-  background: linear-gradient(to right, transparent 3px, var(--primary-color) 3px, var(--primary-color) 4px, transparent 4px);
+  background: linear-gradient(to right, transparent 2.5px, var(--primary-color) 2.5px, var(--primary-color) 4.5px, transparent 4.5px);
 }
 
 /* No text selection and a consistent cursor while dragging */

@@ -284,6 +284,6 @@ button:focus:not(:focus-visible):not(:active) {
   padding-left: 0px;
   margin: 0;
 }
-.tree-view-list.nested-list { padding-left: var(--toggle-width); }
+.tree-view-list.nested-list { padding-left: calc(var(--toggle-width) + 5px); }
 .tree-view-list.nested-list.leaves-only { padding-left: calc(var(--toggle-width) + var(--icon-box) - 5px); }
 .tree-view-item { margin: 5px 0; }
