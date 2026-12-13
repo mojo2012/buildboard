@@ -59,7 +59,7 @@ async function loadRepositorySuggestions() {
   await Promise.all(names.slice(0, 50).map(async (name) => {
     try {
       const config = await jenkins.getItemConfig(name);
-      for (const match of config.matchAll(/<(?:remote|repository)>([^<]+)</g)) found.add(match[1].trim());
+      for (const match of config.matchAll(/<(?:remote|repository)>([^<]+)</g)) { const url = match[1].trim(); if (/^(https?:\/\/|git@|ssh:\/\/)/.test(url)) found.add(url); }
       for (const match of config.matchAll(/<serverUrl>([^<]+)</g)) servers.add(match[1].trim());
     } catch { /* suggestions are best effort */ }
   }));

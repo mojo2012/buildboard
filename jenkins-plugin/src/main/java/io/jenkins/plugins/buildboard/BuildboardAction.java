@@ -1,13 +1,17 @@
 package io.jenkins.plugins.buildboard;
 
 import hudson.Extension;
+import hudson.model.AbstractItem;
+import hudson.model.Item;
 import hudson.model.RootAction;
 import jakarta.servlet.ServletException;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.util.TreeSet;
 import java.util.concurrent.TimeUnit;
+import java.util.regex.Pattern;
 import java.util.regex.Matcher;
 import jenkins.model.Jenkins;
 import org.kohsuke.stapler.StaplerRequest2;
@@ -55,6 +59,11 @@ public class BuildboardAction implements RootAction {
 
         String path = req.getRestOfPath();
 
+        if (path.equals("/api/repositories")) {
+            serveRepositories(rsp);
+            return;
+        }
+
         // "/ui" -> "/ui/": the app's paths are relative to the trailing slash
         if (path.isEmpty() && !req.getRequestURI().endsWith("/")) {
             rsp.sendRedirect2(req.getRequestURI() + "/");
@@ -70,6 +79,37 @@ public class BuildboardAction implements RootAction {
         } else {
             serveIndex(req, rsp);
         }
+    }
+
+    /**
+     * Repository URLs used by existing items, as a JSON array. One request instead of
+     * fetching every item's config.xml from the browser. Only items the user may read.
+     */
+    private void serveRepositories(StaplerResponse2 rsp) throws IOException {
+        Pattern urlPattern = Pattern.compile("<(?:remote|repository)>([^<]+)</");
+        TreeSet<String> urls = new TreeSet<>();
+        for (AbstractItem item : Jenkins.get().getAllItems(AbstractItem.class)) {
+            if (!item.hasPermission(Item.READ)) continue;
+            try {
+                Matcher matcher = urlPattern.matcher(item.getConfigFile().asString());
+                while (matcher.find()) {
+                    String url = matcher.group(1).trim();
+                    if (url.startsWith("https://") || url.startsWith("http://")
+                            || url.startsWith("git@") || url.startsWith("ssh://")) {
+                        urls.add(url);
+                    }
+                }
+            } catch (IOException ignored) {
+                // An unreadable config must not break the suggestions
+            }
+        }
+        rsp.setContentType("application/json;charset=UTF-8");
+        StringBuilder json = new StringBuilder("[");
+        for (String url : urls) {
+            if (json.length() > 1) json.append(',');
+            json.append('"').append(url.replace("\\", "\\\\").replace("\"", "\\\"")).append('"');
+        }
+        rsp.getWriter().write(json.append(']').toString());
     }
 
     /**

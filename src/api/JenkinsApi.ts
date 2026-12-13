@@ -306,6 +306,13 @@ export class JenkinsApi {
 		return this.mapItem(response) as JenkinsJob;
 	}
 
+	/** Repository URLs used by existing items, from the plugin's own endpoint (one request) */
+	public async getRepositorySuggestions(): Promise<string[]> {
+		const response = await fetch(new URL('api/repositories', this.baseUrl), { credentials: 'same-origin' });
+		if (!response.ok) throw new Error(`HTTP ${response.status}`);
+		return response.json() as Promise<string[]>;
+	}
+
 	/** Reads the complete configuration (config.xml) of an item */
 	public async getItemConfig(fullName: string): Promise<string> {
 		return (await this.get(`${this.jobPath(fullName)}/config.xml`)).text();

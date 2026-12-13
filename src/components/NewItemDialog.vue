@@ -5,6 +5,7 @@ import type { JenkinsCredential } from '#app/api/JenkinsApi.ts';
 import { notifyActivityChanged } from '#app/composables/useActivitySignal.ts';
 import { listFolders, reloadItemTree } from '#app/composables/useItemTree.ts';
 import { useJenkinsApi } from '#app/composables/useJenkinsApi.ts';
+import { useRepositorySuggestions } from '#app/composables/useRepositorySuggestions.ts';
 import { useKeyedCheck } from '#app/composables/useKeyedCheck.ts';
 import {
   buildNewItemXml,
@@ -92,6 +93,7 @@ const name = ref('');
 const nameEdited = ref(false);
 const description = ref('');
 const repositoryUrl = ref('');
+const { suggestions: repositorySuggestions, loading: repositoryLoading } = useRepositorySuggestions();
 const credentialsId = ref('');
 const credentialsEdited = ref(false);
 const scriptPath = ref('Jenkinsfile');
@@ -107,6 +109,7 @@ const fullName = computed(() => (parent.value ? `${parent.value}/` : '') + name.
 
 const credentials = ref<JenkinsCredential[]>([]);
 const credentialsError = ref<string | null>(null);
+const credentialsLoading = ref(true);
 
 const repositoryCredentials = computed(() => credentials.value.filter(isRepositoryCredential));
 
@@ -131,7 +134,8 @@ jenkins.getCredentials()
   })
   .catch(err => (credentialsError.value = err instanceof HttpError && err.status === 404
     ? 'The Credentials plugin isn\'t installed, so no credentials can be chosen.'
-    : errorMessage(err)));
+    : errorMessage(err)))
+  .finally(() => { credentialsLoading.value = false; });
 
 /* ----- Repository ----- */
 
@@ -350,9 +354,10 @@ const folderLabel = (fullName: string) => displayPath(fullName);
             <label for="new-repository">Repository URL<span v-if="repository === 'optional'" class="optional"> (optional)</span></label>
             <div>
               <div class="input-with-button">
-                <input id="new-repository" v-model="repositoryUrl" type="text" autocomplete="off" spellcheck="false"
-                       placeholder="git@ssh.bitbucket.org:efriends-at/repository.git"
-                       :aria-invalid="!!(repositoryUrl && repositoryError)" @blur="onRepositoryBlur" />
+                <SelectInput id="new-repository" v-model="repositoryUrl" editable
+                           :options="repositorySuggestions" :loading="repositoryLoading"
+                           placeholder="git@ssh.bitbucket.org:efriends-at/repository.git"
+                           :aria-invalid="!!(repositoryUrl && repositoryError)" @blur="onRepositoryBlur" />
                 <button type="button" class="btn" :disabled="!hasRepository || !!repositoryError || currentAccessCheck?.status === 'checking'"
                         @click="checkAccess">
                   {{ currentAccessCheck?.status === 'checking' ? 'Checking...' : 'Check access' }}
@@ -371,7 +376,7 @@ const folderLabel = (fullName: string) => displayPath(fullName);
           <div class="field">
             <label for="new-credentials">Credentials</label>
             <div>
-              <SelectInput id="new-credentials" v-model="credentialsId" :disabled="!hasRepository"
+              <SelectInput id="new-credentials" v-model="credentialsId" editable :disabled="!hasRepository" :loading="credentialsLoading"
                            :options="[{ value: '', label: '— none —' }, ...repositoryCredentials.map((c) => ({ value: c.id, label: c.displayName }))]"
                            @update:model-value="credentialsEdited = true" />
               <small v-if="credentialsError" class="field-error">Failed to load credentials: {{ credentialsError }}</small>
@@ -805,7 +810,7 @@ input.short {
   gap: 0.5rem;
 }
 
-.input-with-button input {
+.input-with-button > :first-child {
   flex: 1;
   min-width: 0;
 }
