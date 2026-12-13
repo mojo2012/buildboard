@@ -270,7 +270,7 @@ onMounted(async () => {
 .branch-header,
 .branch-row {
   display: grid;
-  grid-template-columns: minmax(12rem, 1fr) 9em 6em 7em 7em 4em;
+  grid-template-columns: minmax(0, 1fr) 9em 6em 7em 7em 4.5em;
   column-gap: 1rem;
   align-items: center;
   padding: 0.5rem;
@@ -378,12 +378,12 @@ onMounted(async () => {
 }
 
 /* Narrow content: drop low-priority columns first, right to left */
-@container (max-width: 1100px) {
-  .branch-header, .branch-row { grid-template-columns: minmax(12rem, 1fr) 9em 6em 7em 4em; }
+@container (max-width: 800px) {
+  .branch-header, .branch-row { grid-template-columns: minmax(0, 1fr) 9em 6em 7em 4.5em; }
   .duration { display: none; }
 }
-@container (max-width: 950px) {
-  .branch-header, .branch-row { grid-template-columns: minmax(12rem, 1fr) 9em 7em 4em; }
+@container (max-width: 650px) {
+  .branch-header, .branch-row { grid-template-columns: minmax(0, 1fr) 9em 7em 4.5em; }
   .build-number, .scan-log { display: none; }
 }
 

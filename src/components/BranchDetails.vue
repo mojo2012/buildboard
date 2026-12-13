@@ -416,12 +416,12 @@ watch(() => props.builds, (builds) => {
  * as a quieter meta line below it. The column header goes away.
  */
 /* Narrow content: drop low-priority columns first, right to left */
-@container (max-width: 1100px) {
+@container (max-width: 800px) {
   .build-list { grid-template-columns: 1.75em max-content minmax(7em, max-content) minmax(5em, max-content) minmax(5.5em, 1fr) max-content; }
   .build-list.with-job { grid-template-columns: 1.75em minmax(10em, 1fr) max-content minmax(7em, max-content) minmax(5em, max-content) minmax(5.5em, max-content) max-content; }
   .build-user { display: none; }
 }
-@container (max-width: 950px) {
+@container (max-width: 650px) {
   .build-list { grid-template-columns: 1.75em max-content minmax(7em, max-content) minmax(5.5em, 1fr) max-content; }
   .build-list.with-job { grid-template-columns: 1.75em minmax(10em, 1fr) max-content minmax(7em, max-content) minmax(5.5em, max-content) max-content; }
   .build-duration { display: none; }

@@ -71,13 +71,11 @@ button:disabled {
 
 /* Focus ring only for keyboard navigation (not after mouse clicks), in the app's dark accent */
 button:focus {
-  outline: none;
+  outline: 2px solid #222;
+  outline-offset: -1px;
 }
 
-button:focus-visible {
-  outline: 2px solid #222;
-  outline-offset: 1px;
-}
+
 
 /* Standard button, e.g. "Refresh"; .btn-primary for the main action of a view.
    Same height as inputs and dropdowns, so they line up next to each other */
@@ -281,10 +279,10 @@ button:focus-visible {
 
 /* Sidebar tree lists (explorer and favorites share the same rendering) */
 .tree-view-list {
-  --toggle-width: 25px;
+  --toggle-width: 16px;
   --icon-box: 26px;
   list-style-type: none;
-  padding-left: 5px;
+  padding-left: 0px;
   margin: 0;
 }
 .tree-view-list.nested-list { padding-left: var(--toggle-width); }
