@@ -185,7 +185,7 @@ onMounted(async () => {
           </svg>
           <span>Branch indexing</span>
         </div>
-        <div>
+        <div class="branch-status">
           <ResultBadge :building="scan.running" :result="(scan.result as JenkinsBuild['result']) ?? null" :label="scan.running ? 'SCANNING' : undefined" />
         </div>
         <div class="scan-log">
@@ -209,7 +209,7 @@ onMounted(async () => {
           <BranchStatusIcon :name="branch.name" :color="branch.color" />
           <span :title="branch.displayName">{{ branch.displayName }}</span>
         </div>
-        <div>
+        <div class="branch-status">
           <ResultBadge v-if="!branch.buildable" label="DISABLED" />
           <ResultBadge v-else-if="!branch.lastBuild" label="NO BUILDS" />
           <ResultBadge v-else :result="branch.lastBuild.result" :building="branch.lastBuild.building"
@@ -379,16 +379,16 @@ onMounted(async () => {
 
 /*
  * Mobile: stacked rows instead of wide columns (no horizontal scrolling).
- * Branch name and action first, status and the rest as a meta line below.
+ * One line per branch: name (ellipsis), status badge, age, action.
  */
 @media (max-width: 768px) {
   .branch-header {
     display: none;
   }
 
-  /* Same placement as the build list: name + status badge first, meta line below */
+  /* Same column widths as the build list, so badges sit at the same x in every list */
   .branch-row {
-    grid-template-columns: minmax(0, 1fr) auto 4.75rem auto;
+    grid-template-columns: minmax(0, 1fr) auto 4.75rem 2rem;
     grid-template-areas: "name status started actions";
     column-gap: 0.5rem;
     row-gap: 0.25rem;
@@ -396,12 +396,12 @@ onMounted(async () => {
   }
 
   .branch-name { grid-area: name; }
-  .branch-row > div:nth-child(2) { grid-area: status; display: flex; align-items: center; justify-content: flex-end; }
+  .branch-status { grid-area: status; display: flex; align-items: center; justify-content: flex-end; }
   .build-number { grid-area: number; }
   .scan-log { grid-area: number; }
   .duration { grid-area: duration; }
   .started { grid-area: started; }
-  .actions { grid-area: actions; }
+  .actions { grid-area: actions; display: flex; justify-content: center; }
 
   /* No build number or duration on mobile; the age sits left of the action */
   .build-number,

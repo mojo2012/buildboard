@@ -56,7 +56,7 @@ const text = computed(() => {
   letter-spacing: 0.02em;
   text-align: center;
   /* Fixed width, so badges line up in a column whatever the label */
-  width: 9.5em;
+  width: 8.75em;
   box-sizing: border-box;
   line-height: 1.4;
   vertical-align: middle;

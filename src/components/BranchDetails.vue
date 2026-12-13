@@ -460,6 +460,13 @@ watch(() => props.builds, (builds) => {
  * becomes a stacked row: the project (or build number and status) first, the rest
  * as a quieter meta line below it. The column header goes away.
  */
+/* Same list inset as the project/folder lists, so badges sit at the same x in every list */
+@media (max-width: 768px) {
+  .branch-details {
+    padding-inline: 0;
+  }
+}
+
 @container (max-width: 40em) {
   .build-list,
   .build-list.with-job {
@@ -472,7 +479,7 @@ watch(() => props.builds, (builds) => {
 
   .build-row {
     display: grid;
-    grid-template-columns: 1.25rem 3.25rem 1fr auto auto;
+    grid-template-columns: 1.25rem 3.25rem 1fr 4.75rem 2rem;
     grid-template-areas:
       "expand number result start actions"
       "expand duration user user user";
@@ -484,7 +491,7 @@ watch(() => props.builds, (builds) => {
   .build-list.with-job .build-row {
     grid-template-areas:
       "expand job job start actions"
-      "expand number result duration duration";
+      "expand duration result start actions";
   }
 
   .build-expand { grid-area: expand; }
@@ -494,7 +501,7 @@ watch(() => props.builds, (builds) => {
   .build-duration { grid-area: duration; display: flex; }
   .build-user { grid-area: user; display: block; }
   .build-start { grid-area: start; text-align: right; }
-  .build-actions { grid-area: actions; }
+  .build-actions { grid-area: actions; display: flex; justify-content: center; }
 
   /* The meta line is quieter than the first line */
   .build-list.with-job .build-number,
