@@ -427,7 +427,6 @@ main {
      viewport and the page scrolls sideways, especially on mobile */
   min-width: 0;
   overflow-y: auto;
-  overflow-x: hidden;
   /* Lets views fill the full height (e.g. to center a loading spinner) */
   display: flex;
   flex-direction: column;
