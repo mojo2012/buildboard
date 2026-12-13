@@ -53,7 +53,7 @@ const branding = useBranding();
   font-weight: bolder;
 }
 /* Mobile: no room for the server name next to the header icons */
-@media (max-width: 768px) {
+@media (max-width: 880px) {
   .brand-title {
     display: none;
   }

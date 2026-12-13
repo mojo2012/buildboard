@@ -220,7 +220,7 @@ watch(() => props.builds, (builds) => {
 <style scoped>
 .branch-details {
   margin: 0;
-  padding: 0.5rem;
+  padding: 0.5rem 0;
 }
 
 /*
@@ -243,51 +243,6 @@ watch(() => props.builds, (builds) => {
 .build-list.with-job {
   /* expand | project | # | status | duration | user | started | actions */
   grid-template-columns: 1.75em minmax(10em, 1fr) max-content minmax(7em, max-content) minmax(5em, max-content) fit-content(10em) minmax(5.5em, max-content) max-content;
-}
-
-/* Narrow lists drop columns instead of wrapping or overflowing: first the user, then the duration */
-.branch-details {
-  container-type: inline-size;
-}
-
-@container (max-width: 38em) {
-  .build-list:not(.with-job) {
-    grid-template-columns: 1.75em max-content minmax(7em, max-content) minmax(5em, max-content) minmax(5.5em, 1fr) max-content;
-  }
-
-  .build-list:not(.with-job) .build-user {
-    display: none;
-  }
-}
-
-@container (max-width: 32em) {
-  .build-list:not(.with-job) {
-    grid-template-columns: 1.75em max-content minmax(7em, max-content) minmax(5.5em, 1fr) max-content;
-  }
-
-  .build-list:not(.with-job) .build-duration {
-    display: none;
-  }
-}
-
-@container (max-width: 52em) {
-  .build-list.with-job {
-    grid-template-columns: 1.75em minmax(10em, 1fr) max-content minmax(7em, max-content) minmax(5em, max-content) minmax(5.5em, max-content) max-content;
-  }
-
-  .build-list.with-job .build-user {
-    display: none;
-  }
-}
-
-@container (max-width: 48em) {
-  .build-list.with-job {
-    grid-template-columns: 1.75em minmax(6em, 1fr) max-content minmax(7em, max-content) minmax(5.5em, max-content) max-content;
-  }
-
-  .build-list.with-job .build-duration {
-    display: none;
-  }
 }
 
 .build-header {
@@ -460,14 +415,7 @@ watch(() => props.builds, (builds) => {
  * becomes a stacked row: the project (or build number and status) first, the rest
  * as a quieter meta line below it. The column header goes away.
  */
-/* Same list inset as the project/folder lists, so badges sit at the same x in every list */
-@media (max-width: 768px) {
-  .branch-details {
-    padding-inline: 0;
-  }
-}
-
-@container (max-width: 40em) {
+@media (max-width: 880px) {
   .build-list,
   .build-list.with-job {
     display: block;
@@ -504,6 +452,8 @@ watch(() => props.builds, (builds) => {
   .build-actions { grid-area: actions; display: flex; justify-content: center; }
 
   /* The meta line is quieter than the first line */
+  .build-list.with-job .build-number,
+  .build-list.with-job .build-user { display: none; }
   .build-list.with-job .build-number,
   .build-duration,
   .build-user,

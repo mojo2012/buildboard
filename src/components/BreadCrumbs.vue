@@ -95,7 +95,7 @@ li {
   user-select: none;
 }
 
-@media (max-width: 600px) {
+@media (max-width: 880px) {
   .breadcrumbs {
     font-size: 0.95rem;
   }

@@ -10,7 +10,7 @@ const SIDEBAR_MAX_WIDTH = 600;
 const SIDEBAR_MAX_SHARE = 0.6;
 const KEYBOARD_STEP = 20;
 /** At or below this window width the sidebar is a full-width overlay, hidden by default */
-export const SIDEBAR_MOBILE_QUERY = "(max-width: 768px)";
+export const SIDEBAR_MOBILE_QUERY = "(max-width: 880px)";
 
 interface StoredState {
 	visible: boolean;

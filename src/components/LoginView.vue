@@ -194,7 +194,7 @@ async function login() {
   margin-left: auto;
 }
 
-@media (max-width: 32rem) {
+@media (max-width: 880px) {
   .field {
     grid-template-columns: 1fr;
   }
