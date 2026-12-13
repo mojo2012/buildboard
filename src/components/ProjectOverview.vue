@@ -313,13 +313,6 @@ onMounted(async () => {
   font-size: 0.9rem;
 }
 
-/* Status badges right-aligned, same as in every other list view */
-.branch-row > div:nth-child(2) {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-}
-
 .branch-name {
   display: flex;
   align-items: center;

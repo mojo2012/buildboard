@@ -372,11 +372,8 @@ watch(() => props.builds, (builds) => {
   text-decoration: underline;
 }
 
-/* Status badges right-aligned in every list view (recent builds, branches) */
 .build-result {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
+  text-align: left;
 }
 
 .build-duration {
