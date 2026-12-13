@@ -8,13 +8,13 @@ import NewItemDialog from '#app/components/NewItemDialog.vue';
 import Spinner from '#app/components/Spinner.vue';
 import UserMenu from '#app/components/UserMenu.vue';
 import { watchJobActivity } from '#app/composables/useActivity.ts';
+import { useBranding } from '#app/composables/useBranding.ts';
 import { expandPathTo, itemTree as items, loadItemTree } from '#app/composables/useItemTree.ts';
 import { JENKINS_URL, useJenkinsApi } from '#app/composables/useJenkinsApi.ts';
-import { useBranding } from '#app/composables/useBranding.ts';
-import { useStandaloneAuth } from '#app/composables/useStandaloneAuth.ts';
 import { provideNavigationFilter } from '#app/composables/useNavigationFilter.ts';
 import { closeNewItemDialog, newItemDialog, openNewItemDialog } from '#app/composables/useNewItemDialog.ts';
 import { SIDEBAR_MIN_WIDTH, useSidebar } from '#app/composables/useSidebar.ts';
+import { useStandaloneAuth } from '#app/composables/useStandaloneAuth.ts';
 import { IS_PLUGIN, IS_STANDALONE, publicUrl } from '#app/config/runtime.ts';
 import { routeFullName } from '#app/routing/itemRoutes.ts';
 import { computed, ref, useTemplateRef, watch } from 'vue';
@@ -412,7 +412,7 @@ aside > * {
 .resize-handle:focus-visible,
 .resizing .resize-handle {
   outline: none;
-  background: linear-gradient(to right, transparent 3px, var(--primary-color) 3px, var(--primary-color) 4px, transparent 4px);
+  background: linear-gradient(to right, transparent 1px, var(--primary-color) 1px, var(--primary-color) 4px, transparent 4px);
 }
 
 /* No text selection and a consistent cursor while dragging */
