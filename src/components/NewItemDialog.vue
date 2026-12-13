@@ -662,7 +662,7 @@ h3 {
 }
 
 /* Mobile: the stepper fits the dialog width; only the active step keeps its label */
-@media (max-width: 768px) {
+@media (max-width: 880px) {
   .stepper {
     margin-left: 0;
   }
@@ -939,7 +939,7 @@ input.short {
 }
 
 /* Mobile: label above the control instead of beside it */
-@media (max-width: 768px) {
+@media (max-width: 880px) {
   .field {
     grid-template-columns: 1fr;
     row-gap: 0.25rem;

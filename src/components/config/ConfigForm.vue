@@ -172,7 +172,7 @@ input[type="number"] {
   font-size: 0.85rem;
 }
 /* Mobile: label above the control instead of beside it */
-@media (max-width: 768px) {
+@media (max-width: 880px) {
   .config-field {
     grid-template-columns: 1fr;
     row-gap: 0.25rem;

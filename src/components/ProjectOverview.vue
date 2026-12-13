@@ -381,7 +381,7 @@ onMounted(async () => {
  * Mobile: stacked rows instead of wide columns (no horizontal scrolling).
  * One line per branch: name (ellipsis), status badge, age, action.
  */
-@media (max-width: 768px) {
+@media (max-width: 880px) {
   .branch-header {
     display: none;
   }

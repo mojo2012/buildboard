@@ -93,7 +93,7 @@ async function showMore() {
 
 <style scoped>
 .home-content {
-  padding: 0.5rem 1rem 2rem;
+  padding: 0.5rem 0.5rem 2rem;
   text-align: left;
 }
 

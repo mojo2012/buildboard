@@ -230,7 +230,7 @@ header {
 }
 
 /* Mobile: the open sidebar takes the whole page width, the content waits behind it */
-@media (max-width: 768px) {
+@media (max-width: 880px) {
   .layout.sidebar-open aside {
     width: 100% !important;
     flex: 1 1 auto;

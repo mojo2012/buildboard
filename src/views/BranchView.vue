@@ -161,6 +161,7 @@ watch([page, pageSize], () => {
 <style scoped>
 .build-page {
   transition: opacity 0.15s;
+  padding-inline: 0.5rem;
 }
 
 /* Keep the current page visible (dimmed) while the next one loads */
