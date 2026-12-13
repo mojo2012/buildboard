@@ -245,6 +245,19 @@ watch(() => props.builds, (builds) => {
   grid-template-columns: 1.75em minmax(10em, 1fr) max-content minmax(7em, max-content) minmax(5em, max-content) fit-content(10em) minmax(5.5em, max-content) max-content;
 }
 
+@media (max-width: 880px) {
+  .build-list {
+    grid-template-columns: 1.75em max-content minmax(7em, max-content) minmax(5.5em, 1fr) max-content;
+  }
+  .build-list.with-job {
+    grid-template-columns: 1.75em minmax(6em, 1fr) max-content minmax(7em, max-content) minmax(5.5em, max-content) max-content;
+  }
+  .build-duration,
+  .build-user {
+    display: none;
+  }
+}
+
 .build-header {
   font-weight: 600;
   color: #333;
@@ -415,7 +428,7 @@ watch(() => props.builds, (builds) => {
  * becomes a stacked row: the project (or build number and status) first, the rest
  * as a quieter meta line below it. The column header goes away.
  */
-@media (max-width: 880px) {
+@media (max-width: 640px) {
   .build-list,
   .build-list.with-job {
     display: block;
@@ -428,26 +441,23 @@ watch(() => props.builds, (builds) => {
   .build-row {
     display: grid;
     grid-template-columns: 1.25rem 3.25rem 1fr 4.75rem 2rem;
-    grid-template-areas:
-      "expand number result start actions"
-      "expand duration user user user";
+    grid-template-areas: "expand number result start actions";
     column-gap: 0.5rem;
     row-gap: 0.2rem;
     padding-inline: 0.25rem;
   }
 
   .build-list.with-job .build-row {
-    grid-template-areas:
-      "expand job job start actions"
-      "expand duration result start actions";
+    grid-template-columns: 1.25rem minmax(0, 1fr) auto 4.75rem 2rem;
+    grid-template-areas: "expand job result start actions";
   }
 
   .build-expand { grid-area: expand; }
-  .build-job { grid-area: job; }
+  .build-job { grid-area: job; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .build-number { grid-area: number; }
   .build-result { grid-area: result; display: flex; align-items: center; justify-content: flex-end; }
-  .build-duration { grid-area: duration; display: flex; }
-  .build-user { grid-area: user; display: block; }
+  .build-duration,
+  .build-user { display: none; }
   .build-start { grid-area: start; text-align: right; }
   .build-actions { grid-area: actions; display: flex; justify-content: center; }
 
