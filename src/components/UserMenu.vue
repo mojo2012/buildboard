@@ -1,4 +1,6 @@
 <script setup lang="ts">
+const buildVersion = __BUILD_VERSION__;
+const buildDate = __BUILD_DATE__;
 import type { JenkinsUser } from '#app/api/JenkinsApi.ts';
 import { useDismiss } from '#app/composables/useDismiss.ts';
 import { useJenkinsApi } from '#app/composables/useJenkinsApi.ts';
@@ -91,6 +93,7 @@ function close() {
         </div>
         <p v-if="user.description" class="description">{{ user.description }}</p>
 
+        <hr class="menu-separator" />
         <h4>Manage in Jenkins</h4>
         <ul role="menu">
           <li v-for="page in settingsPages" :key="page.path" role="none">
@@ -110,6 +113,10 @@ function close() {
         <button v-if="IS_STANDALONE" type="button" class="btn logout-button" @click="logoutStandalone">
           Log out
         </button>
+
+        <hr class="menu-separator" />
+        <h4>Build information</h4>
+        <div class="build-info muted">Version {{ buildVersion }} · {{ buildDate }}</div>
       </template>
     </div>
   </div>
@@ -177,7 +184,6 @@ function close() {
 h4 {
   margin: 0;
   padding: 0.5rem 0.75rem 0.3rem;
-  border-top: 1px solid #eee;
   font-size: 0.8rem;
   text-transform: uppercase;
   letter-spacing: 0.04em;
@@ -239,5 +245,14 @@ ul {
   padding: 1rem;
   color: var(--color-error);
   text-align: center;
+}
+.menu-separator {
+  border: none;
+  border-top: 1px solid var(--color-grey-light, #ddd);
+  margin: 0.5rem 0.75rem;
+}
+.build-info {
+  padding: 0 0.75rem 0.75rem;
+  font-size: 0.85rem;
 }
 </style>

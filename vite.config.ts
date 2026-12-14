@@ -2,11 +2,19 @@ import vue from "@vitejs/plugin-vue";
 import { defineConfig, type UserConfig } from "vite";
 
 // https://vite.dev/config/
+const buildInfo = {
+	define: {
+		__BUILD_VERSION__: JSON.stringify(process.env.VERSION ?? "dev"),
+		__BUILD_DATE__: JSON.stringify(new Date().toISOString().slice(0, 10)),
+	},
+};
+
 export default defineConfig(({ mode }): UserConfig => {
 	// `vite build --mode plugin`: the app for the Jenkins plugin (jenkins-plugin/), served by Jenkins
 	// itself and using the browser's Jenkins session
 	if (mode === "plugin") {
 		return {
+			...buildInfo,
 			plugins: [vue()],
 			// Relative asset URLs: the plugin serves the app below any path (it sets <base href>)
 			base: "./",
@@ -28,6 +36,7 @@ export default defineConfig(({ mode }): UserConfig => {
 		// /jenkins go to the separately running backend.
 		const backend = process.env.BUILDBOARD_STANDALONE_BACKEND ?? "http://localhost:8090";
 		return {
+			...buildInfo,
 			plugins: [vue()],
 			// No .env values in the bundle: the credentials of the dev setup must not end up in the image
 			envPrefix: "BUILDBOARD_STANDALONE_",
@@ -48,6 +57,7 @@ export default defineConfig(({ mode }): UserConfig => {
 	}
 
 	return {
+		...buildInfo,
 		plugins: [vue()],
 		server: {
 			port: 3010,
