@@ -20,13 +20,14 @@ export type ChangeCheckOutcome =
  * project for new commits, so the project's scan (branch indexing) is started and its log
  * tells what was found for the branch.
  *
- * job: the branch; onDone: called with what the scan found for it.
+ * job: the branch (null until it is loaded); onDone: called with what the scan found for it.
  */
-export function useChangeCheck(job: Ref<JenkinsJob>, onDone: (outcome: ChangeCheckOutcome) => void) {
+export function useChangeCheck(job: Ref<JenkinsJob | null>, onDone: (outcome: ChangeCheckOutcome) => void) {
 	const jenkins = useJenkinsApi();
 
 	/** The multibranch project of the branch; undefined for other jobs (no check possible) */
 	const project = computed(() => {
+		if (!job.value) return undefined;
 		const parent = findItem(job.value.fullName.split("/").slice(0, -1).join("/"));
 		return parent?.type === "multibranch" ? parent : undefined;
 	});
@@ -79,7 +80,7 @@ export function useChangeCheck(job: Ref<JenkinsJob>, onDone: (outcome: ChangeChe
 		}
 
 		// The log names branches by their decoded name ("feature/x")
-		const branch = status.branches?.[decodeName(job.value.name)];
+		const branch = job.value ? status.branches?.[decodeName(job.value.name)] : undefined;
 		if (branch?.buildScheduled) finish({ kind: "build-scheduled" });
 		else if (branch?.changed) finish({ kind: "changed-not-built" });
 		else if (branch) finish({ kind: "unchanged" });

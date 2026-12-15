@@ -111,10 +111,39 @@
               <BuildInfo :build="build" />
             </template>
             <template #console>
-              <BuildConsoleOutput :build="build" />
+              <BuildConsoleOutput :console-url="consoleState(build)?.consoleUrl ?? build.url + 'console'"
+                               :console-text-url="consoleState(build)?.consoleTextUrl ?? ''"
+                               :build-timestamp="build.timestamp"
+                               :raw-output="consoleState(build)?.rawOutput ?? ''"
+                               :is-loading="consoleState(build)?.isLoading ?? true"
+                               :is-streaming="consoleState(build)?.isStreaming ?? false"
+                               :error="consoleState(build)?.error ?? null"
+                               :parser="consoleState(build)?.parser"
+                               :version="consoleState(build)?.version ?? 0"
+                               :flow-node-logs="consoleState(build)?.flowNodeLogs"
+                               :flow-node-version="consoleState(build)?.flowNodeVersion ?? 0"
+                               :stage-timings="consoleState(build)?.stageTimings ?? []"
+                               :now="consoleState(build)?.now ?? 0"
+                               @shown="emit('consoleShown', build)"
+                               @hidden="emit('consoleHidden', build)"
+                               @load-flow-nodes="(windowed, full, minLines) => emit('loadFlowNodes', build, windowed, full, minLines)" />
             </template>
             <template #parameters>
-              <BuildParameters :build="build" @input-handled="emit('inputHandled', build)" />
+              <BuildParameters :jenkins-input-url="build.url + 'input/'"
+                               :error="parameterState(build)?.error ?? null"
+                               :is-loaded="parameterState(build)?.isLoaded ?? false"
+                               :pending-inputs="parameterState(build)?.pendingInputs ?? []"
+                               :input-values="parameterState(build)?.inputValues ?? {}"
+                               :busy-input-id="parameterState(build)?.busyInputId ?? null"
+                               :show-input-fallback="parameterState(build)?.showInputFallback ?? false"
+                               :build-parameters="parameterState(build)?.buildParameters ?? []"
+                               :used-input-steps="parameterState(build)?.usedInputSteps ?? false"
+                               :description="parameterState(build)?.description ?? null"
+                               @shown="emit('parametersShown', build)"
+                               @hidden="emit('parametersHidden', build)"
+                               @update-input-values="(inputId, values) => emit('updateInputValues', build, inputId, values)"
+                               @submit-input="emit('submitInput', build, $event)"
+                               @abort-input="emit('abortInput', build, $event)" />
             </template>
           </Tabs>
         </li>
@@ -124,13 +153,15 @@
 </template>
 
 <script setup lang="ts">
-import type { JenkinsBuild, JenkinsQueuedItem } from '#app/api/JenkinsApi.ts';
+import type { JenkinsBuild, JenkinsParameterValues, JenkinsPendingInput, JenkinsQueuedItem } from '#app/api/JenkinsApi.ts';
 import BuildConsoleOutput from '#app/components/BuildConsoleOutput.vue';
 import BuildInfo from '#app/components/BuildInfo.vue';
 import BuildParameters from '#app/components/BuildParameters.vue';
 import ResultBadge from '#app/components/ResultBadge.vue';
 import Spinner from '#app/components/Spinner.vue';
 import Tabs, { type TabDefinition } from '#app/components/Tabs.vue';
+import type { BuildConsoleState } from '#app/composables/useBuildConsole.ts';
+import type { BuildParametersState } from '#app/composables/useBuildParameters.ts';
 import { isStopAction, isWaitingForInput, startedBy, type PendingBuildAction } from '#app/utils/builds.ts';
 import { formatDateTime, formatDuration, formatRelativeTime } from '#app/utils/format.ts';
 import { itemRoute } from '#app/routing/itemRoutes.ts';
@@ -149,6 +180,10 @@ interface Props {
   cancellingQueued?: ReadonlySet<number>
   /** Shows the job of each build (lists across jobs, e.g. the start page) */
   showJob?: boolean
+  /** Parameters panel state by build URL, loaded by the owning view for the panels shown */
+  parameterStates: ReadonlyMap<string, BuildParametersState>
+  /** Console panel state by build URL, streamed by the owning view for the panels shown */
+  consoleStates: ReadonlyMap<string, BuildConsoleState>
 }
 
 const props = defineProps<Props>()
@@ -159,8 +194,19 @@ const emit = defineEmits<{
   (e: 'forceStop', build: JenkinsBuild, mode: 'terminate' | 'kill'): void,
   (e: 'delete', build: JenkinsBuild): void,
   (e: 'cancelQueued', item: JenkinsQueuedItem): void,
-  /** An input of the build was submitted or aborted */
-  (e: 'inputHandled', build: JenkinsBuild): void,
+  /** The build's console panel appeared: stream its log */
+  (e: 'consoleShown', build: JenkinsBuild): void,
+  /** The build's console panel went away: stop streaming its log */
+  (e: 'consoleHidden', build: JenkinsBuild): void,
+  /** Load the logs of the flow nodes on screen (windowed blocks only need their ends) */
+  (e: 'loadFlowNodes', build: JenkinsBuild, windowed: string[][], full: string[], minLines: number): void,
+  /** The build's parameters panel appeared: load and poll its state */
+  (e: 'parametersShown', build: JenkinsBuild): void,
+  /** The build's parameters panel went away: stop loading and polling its state */
+  (e: 'parametersHidden', build: JenkinsBuild): void,
+  (e: 'updateInputValues', build: JenkinsBuild, inputId: string, values: JenkinsParameterValues): void,
+  (e: 'submitInput', build: JenkinsBuild, input: JenkinsPendingInput): void,
+  (e: 'abortInput', build: JenkinsBuild, input: JenkinsPendingInput): void,
 }>();
 
 /** A stop (cancel, force stop, kill) was requested and the build hasn't ended yet */
@@ -174,6 +220,14 @@ function confirmKill(build: JenkinsBuild) {
     emit('forceStop', build, 'kill');
   }
 }
+
+/** Console panel state of a build, once the owning view has started streaming it */
+const consoleState = (build: JenkinsBuild): BuildConsoleState | undefined =>
+  props.consoleStates.get(build.url);
+
+/** Parameters panel state of a build, once the owning view has loaded it */
+const parameterState = (build: JenkinsBuild): BuildParametersState | undefined =>
+  props.parameterStates.get(build.url);
 
 /** Full name of the build's job, from its URL (…/job/Build/job/app/job/main/12/) */
 const jobOf = (build: JenkinsBuild): string => fullNameFromUrl(build.url);

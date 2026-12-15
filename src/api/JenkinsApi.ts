@@ -306,11 +306,19 @@ export class JenkinsApi {
 		return this.mapItem(response) as JenkinsJob;
 	}
 
-	/** Repository URLs used by existing items, from the plugin's own endpoint (one request) */
-	public async getRepositorySuggestions(): Promise<string[]> {
-		const response = await fetch(new URL('api/repositories', this.baseUrl), { credentials: 'same-origin' });
+	/**
+	 * Repository and server URLs used by existing items, from the plugin's own endpoint
+	 * below the app path ("<jenkins>/ui/api/repositories", one request). Plugin mode only:
+	 * the endpoint does not exist in dev/standalone mode, callers fall back there instead.
+	 */
+	public async getRepositorySuggestions(): Promise<{ repositories: string[]; servers: string[] }> {
+		const response = await fetch(new URL("ui/api/repositories", this.baseUrl), { credentials: "same-origin" });
 		if (!response.ok) throw new Error(`HTTP ${response.status}`);
-		return response.json() as Promise<string[]>;
+		const data = await response.json() as string[] | { repositories?: string[]; servers?: string[] };
+		// Older plugins returned a plain array of repository URLs
+		return Array.isArray(data)
+			? { repositories: data, servers: [] }
+			: { repositories: data.repositories ?? [], servers: data.servers ?? [] };
 	}
 
 	/** Reads the complete configuration (config.xml) of an item */

@@ -1,110 +1,46 @@
 <script setup lang="ts">
-import type { JenkinsBuild, JenkinsParameterValues, JenkinsPendingInput } from '#app/api/JenkinsApi.ts';
-import ParameterForm, { defaultParameterValues } from '#app/components/params/ParameterForm.vue';
-import { notifyActivityChanged } from '#app/composables/useActivitySignal.ts';
-import { useBuildDetails } from '#app/composables/useBuildDetails.ts';
-import { useJenkinsApi } from '#app/composables/useJenkinsApi.ts';
-import { usePolling } from '#app/composables/usePolling.ts';
-import { isWaitingForInput } from '#app/utils/builds.ts';
-import { errorMessage } from '#app/utils/errors.ts';
-import { computed, ref } from 'vue';
+import type { JenkinsParameterValues, JenkinsPendingInput } from '#app/api/JenkinsApi.ts';
+import ParameterForm from '#app/components/params/ParameterForm.vue';
+import type { BuildParameterValue } from '#app/composables/useBuildParameters.ts';
+import { onMounted, onUnmounted } from 'vue';
 
 /**
  * Parameters of a build: pending input steps (editable while the build waits for input)
  * and the values the build was started with (read-only).
+ * Generic: the owning view loads the state (useBuildParameters) and passes it in;
+ * shown/hidden tell it to start/stop loading and polling, editing, submitting
+ * and aborting an input are events.
  */
-const props = defineProps<{
-  build: JenkinsBuild;
+defineProps<{
+  /** Jenkins page where a pending input can be answered, if it can't be shown here */
+  jenkinsInputUrl: string;
+  error: string | null;
+  isLoaded: boolean;
+  pendingInputs: JenkinsPendingInput[];
+  inputValues: Record<string, JenkinsParameterValues>;
+  busyInputId: string | null;
+  showInputFallback: boolean;
+  buildParameters: BuildParameterValue[];
+  usedInputSteps: boolean;
+  description: string | null;
 }>();
 
 const emit = defineEmits<{
-  /** An input was submitted or aborted, so the build state changed */
-  (e: 'inputHandled'): void;
+  shown: [];
+  hidden: [];
+  updateInputValues: [inputId: string, values: JenkinsParameterValues];
+  submitInput: [input: JenkinsPendingInput];
+  abortInput: [input: JenkinsPendingInput];
 }>();
 
-const jenkins = useJenkinsApi();
-const { details, error: detailsError, refresh: refreshDetails } = useBuildDetails(props.build);
+onMounted(() => emit('shown'));
+onUnmounted(() => emit('hidden'));
 
-const INPUT_POLL_MS = 3000;
-
-const pendingInputs = ref<JenkinsPendingInput[]>([]);
-const inputValues = ref<Record<string, JenkinsParameterValues>>({});
-const busyInputId = ref<string | null>(null);
-const inputError = ref<string | null>(null);
-/** Jenkins can't list the pending inputs (Pipeline: REST API plugin missing) */
-const inputsUnavailable = ref(false);
-
-const error = computed(() => inputError.value ?? detailsError.value);
-const isLoaded = computed(() => details.value !== null || detailsError.value !== null);
-
-interface ParameterValue {
-  name: string;
-  value: unknown;
-  _class: string;
+function confirmAbort(input: JenkinsPendingInput) {
+  if (window.confirm('Abort this input? This aborts the build.')) emit('abortInput', input);
 }
 
-const buildParameters = computed<ParameterValue[]>(() =>
-  (details.value?.actions ?? [])
-    .filter(a => a?._class === 'hudson.model.ParametersAction')
-    .flatMap(a => a.parameters ?? [])
-);
-
-/** Waiting for input that can only be answered in Jenkins */
-const showInputFallback = computed(() => inputsUnavailable.value && isWaitingForInput(details.value ?? props.build));
-
-/** The pipeline used an input step at some point */
-const usedInputSteps = computed(() =>
-  (details.value?.actions ?? []).some(a => a?._class === 'org.jenkinsci.plugins.workflow.support.steps.input.InputAction')
-);
-
-/** A pipeline can ask for several inputs one after another, so they are polled while it runs */
-async function loadPendingInputs() {
-  if (!props.build.building && !details.value?.building) {
-    pendingInputs.value = [];
-    return;
-  }
-
-  try {
-    const result = await jenkins.getPendingInputs(props.build);
-    inputsUnavailable.value = result === null;
-    const inputs = result ?? [];
-    // Keep values the user already entered; initialize new inputs with their defaults
-    for (const input of inputs) {
-      inputValues.value[input.id] ??= defaultParameterValues(input.parameters);
-    }
-    pendingInputs.value = inputs;
-    inputError.value = null;
-  } catch (err) {
-    inputError.value = errorMessage(err);
-  }
-}
-
-usePolling(loadPendingInputs, () => (details.value?.building !== false ? INPUT_POLL_MS : null), { immediate: true });
-
-async function handle(input: JenkinsPendingInput, action: 'proceed' | 'abort') {
-  if (action === 'abort' && !window.confirm('Abort this input? This aborts the build.')) return;
-
-  busyInputId.value = input.id;
-  inputError.value = null;
-
-  try {
-    if (action === 'proceed') {
-      await jenkins.submitInput(input, inputValues.value[input.id] ?? {});
-    } else {
-      await jenkins.abortInput(input);
-    }
-    pendingInputs.value = pendingInputs.value.filter(i => i.id !== input.id);
-    refreshDetails();
-    emit('inputHandled');
-    notifyActivityChanged();
-  } catch (err) {
-    inputError.value = `Failed to ${action === 'proceed' ? 'submit' : 'abort'} input: ${errorMessage(err)}`;
-  } finally {
-    busyInputId.value = null;
-  }
-}
-
-function formatValue(param: ParameterValue): string {
+function formatValue(param: BuildParameterValue): string {
   if (param._class.includes('Password')) return '••••••';
   if (typeof param.value === 'boolean') return param.value ? 'Yes' : 'No';
   if (param.value === undefined || param.value === null || param.value === '') return '—';
@@ -123,14 +59,15 @@ function formatValue(param: ParameterValue): string {
         <h4>{{ input.message }}</h4>
         <ParameterForm
           v-if="input.parameters.length"
-          v-model="inputValues[input.id]"
+          :model-value="inputValues[input.id] ?? {}"
+          @update:model-value="emit('updateInputValues', input.id, $event)"
           :parameters="input.parameters"
           :disabled="busyInputId === input.id" />
         <div class="input-actions">
-          <button type="button" class="btn btn-primary" :disabled="busyInputId !== null" @click="handle(input, 'proceed')">
+          <button type="button" class="btn btn-primary" :disabled="busyInputId !== null" @click="emit('submitInput', input)">
             {{ input.proceedText }}
           </button>
-          <button type="button" class="btn" :disabled="busyInputId !== null" @click="handle(input, 'abort')">Abort</button>
+          <button type="button" class="btn" :disabled="busyInputId !== null" @click="confirmAbort(input)">Abort</button>
         </div>
       </section>
 
@@ -143,7 +80,7 @@ function formatValue(param: ParameterValue): string {
           plugin for that.
         </p>
         <div class="input-actions">
-          <a class="btn btn-primary" :href="build.url + 'input/'" target="_blank" rel="noopener">Answer in Jenkins</a>
+          <a class="btn btn-primary" :href="jenkinsInputUrl" target="_blank" rel="noopener">Answer in Jenkins</a>
         </div>
       </section>
 
@@ -161,7 +98,7 @@ function formatValue(param: ParameterValue): string {
       <!-- Values entered in input steps are not available via the Jenkins API -->
       <section v-if="usedInputSteps && !pendingInputs.length && !showInputFallback" class="params-section">
         <h4>Input</h4>
-        <p v-if="details?.description" class="input-description">{{ details.description }}</p>
+        <p v-if="description" class="input-description">{{ description }}</p>
         <p v-else class="params-muted">
           This build asked for input. Jenkins doesn't store the entered values in a way the API can provide;
           the pipeline can record them in the build description to show them here.

@@ -3,6 +3,8 @@ import type { JenkinsBuild } from '#app/api/JenkinsApi.ts';
 import BranchDetails from '#app/components/BranchDetails.vue';
 import Spinner from '#app/components/Spinner.vue';
 import { STOPPING_REFRESH_MS, useBuildActions } from '#app/composables/useBuildActions.ts';
+import { useBuildConsole } from '#app/composables/useBuildConsole.ts';
+import { useBuildParameters } from '#app/composables/useBuildParameters.ts';
 import { useJenkinsApi } from '#app/composables/useJenkinsApi.ts';
 import { watchJobActivity } from '#app/composables/useActivity.ts';
 import { usePolling } from '#app/composables/usePolling.ts';
@@ -51,6 +53,21 @@ const polling = usePolling(
   { immediate: true }
 );
 
+// Parameters panels of the builds: loaded/polled only while a panel is shown;
+// BranchDetails passes the state through to the generic BuildParameters
+const {
+  parameterStates,
+  showParameters,
+  hideParameters,
+  updateInputValues,
+  submitInput,
+  abortInput,
+} = useBuildParameters({ builds, onInputHandled: () => polling.refresh() });
+
+// Console panels of the builds: streamed only while a panel is shown;
+// BranchDetails passes the state through to the generic BuildConsoleOutput
+const { consoleStates, showConsole, hideConsole, loadFlowNodes } = useBuildConsole();
+
 // Builds started or finished anywhere: refresh right away instead of at the next idle refresh
 watchJobActivity(() => true, () => {
   if (!isLoading.value) polling.refresh();
@@ -79,7 +96,12 @@ async function showMore() {
       <template v-else>
         <BranchDetails :builds="builds" :pending-actions="pendingActions" show-job
                        @cancel="runBuildAction($event, 'cancel')" @force-stop="runBuildAction"
-                       @delete="runBuildAction($event, 'delete')" @input-handled="polling.refresh()" />
+                       @delete="runBuildAction($event, 'delete')" :parameter-states="parameterStates"
+                       @parameters-shown="showParameters" @parameters-hidden="hideParameters"
+                       :console-states="consoleStates" @console-shown="showConsole"
+                       @console-hidden="hideConsole" @load-flow-nodes="loadFlowNodes"
+                       @update-input-values="updateInputValues" @submit-input="submitInput"
+                       @abort-input="abortInput" />
 
         <div v-if="builds.length >= limit && limit < MAX_BUILDS" class="show-more">
           <button type="button" class="btn" :disabled="isLoadingMore" @click="showMore">

@@ -1,125 +1,57 @@
 <script setup lang="ts">
-import { errorMessage } from '#app/utils/errors.ts';
-import type { JenkinsJob, JenkinsParameterDefinition, JenkinsParameterValues } from '#app/api/JenkinsApi.ts';
+import type { JenkinsParameterDefinition, JenkinsParameterValues } from '#app/api/JenkinsApi.ts';
+import ParameterForm from '#app/components/params/ParameterForm.vue';
 import Toolbar from '#app/components/toolbar/Toolbar.vue';
 import type { ToolbarAction } from '#app/components/toolbar/types.ts';
-import ParameterForm, { defaultParameterValues } from '#app/components/params/ParameterForm.vue';
-import { notifyActivityChanged } from '#app/composables/useActivitySignal.ts';
-import { useChangeCheck, type ChangeCheckOutcome } from '#app/composables/useChangeCheck.ts';
-import { useJenkinsApi } from '#app/composables/useJenkinsApi.ts';
-import { computed, onMounted, ref, toRef } from 'vue';
-import { useRoute, useRouter } from 'vue-router';
+import { computed } from 'vue';
 
+/**
+ * Toolbar of a branch/job page: build (with parameters), refresh, check for
+ * changes and the link to Jenkins, plus the parameter form and messages.
+ * Generic: BranchView loads the state and passes it in;
+ * clicks and submitting the form are events.
+ */
 const props = defineProps<{
-  job: JenkinsJob;
+  buildable: boolean;
+  jobUrl: string;
+  parameters: JenkinsParameterDefinition[];
+  parametersLoaded: boolean;
+  showStartForm: boolean;
+  isStarting: boolean;
+  message: { type: 'success' | 'error'; text: string } | null;
+  canCheckForChanges: boolean;
+  isCheckingForChanges: boolean;
   isRefreshing?: boolean;
 }>();
 
+const values = defineModel<JenkinsParameterValues>('values', { required: true });
+
 const emit = defineEmits<{
-  (e: 'buildStarted'): void;
-  (e: 'refresh'): void;
+  build: [];
+  refresh: [];
+  checkForChanges: [];
+  start: [];
+  cancelStart: [];
 }>();
-
-const jenkins = useJenkinsApi();
-const route = useRoute();
-const router = useRouter();
-
-const parameters = ref<JenkinsParameterDefinition[]>([]);
-// Until the definitions are known it's unclear whether the start form is needed
-const parametersLoaded = ref(false);
-const values = ref<JenkinsParameterValues>({});
-const showStartForm = ref(false);
-const isStarting = ref(false);
-const message = ref<{ type: 'success' | 'error'; text: string } | null>(null);
-
-onMounted(async () => {
-  try {
-    parameters.value = await jenkins.getJobParameterDefinitions(props.job.fullName);
-  } catch {
-    // Without definitions the job is started without parameters
-    parameters.value = [];
-  } finally {
-    parametersLoaded.value = true;
-  }
-
-  // "?start=1" (e.g. from the branch list of a project) opens the start form right away
-  if (route.query.start && parameters.value.length > 0) {
-    values.value = defaultParameterValues(parameters.value);
-    showStartForm.value = true;
-    router.replace({ query: { ...route.query, start: undefined } });
-  }
-});
-
-function onBuildClick() {
-  message.value = null;
-
-  if (parameters.value.length > 0) {
-    values.value = defaultParameterValues(parameters.value);
-    showStartForm.value = !showStartForm.value;
-  } else {
-    start();
-  }
-}
-
-// Branches of a multibranch project: check the repository for new commits (scan of the project)
-const changeCheck = useChangeCheck(toRef(props, 'job'), onChangeCheckDone);
-
-function checkForChanges() {
-  message.value = null;
-  changeCheck.check();
-}
-
-const CHANGE_CHECK_MESSAGES: Record<ChangeCheckOutcome['kind'], { type: 'success' | 'error'; text: string }> = {
-  'build-scheduled': { type: 'success', text: 'New commits found, build scheduled.' },
-  'changed-not-built': { type: 'success', text: 'New commits found; the project settings start no build for them.' },
-  unchanged: { type: 'success', text: 'No new commits.' },
-  finished: { type: 'success', text: 'Check finished.' },
-  failed: { type: 'error', text: 'Check for changes failed' },
-  timeout: { type: 'error', text: 'The check is taking long; see the scan log of the project in Jenkins.' },
-};
-
-function onChangeCheckDone(outcome: ChangeCheckOutcome) {
-  const { type, text } = CHANGE_CHECK_MESSAGES[outcome.kind];
-  message.value = { type, text: 'detail' in outcome && outcome.detail ? `${text}: ${outcome.detail}` : text };
-  // The build list waits for the new build to show up
-  if (outcome.kind === 'build-scheduled') emit('buildStarted');
-}
 
 const actions = computed<ToolbarAction[]>(() => [
   {
-    id: 'build', label: parameters.value.length ? 'Build with parameters' : 'Build now', icon: 'play', primary: true,
-    disabled: isStarting.value || !props.job.buildable || !parametersLoaded.value,
-    title: props.job.buildable ? undefined : 'This job is disabled',
-    onClick: onBuildClick,
+    id: 'build', label: props.parameters.length ? 'Build with parameters' : 'Build now', icon: 'play', primary: true,
+    disabled: props.isStarting || !props.buildable || !props.parametersLoaded,
+    title: props.buildable ? undefined : 'This job is disabled',
+    onClick: () => emit('build'),
   },
   { id: 'refresh', label: 'Refresh', disabled: props.isRefreshing, onClick: () => emit('refresh') },
-  ...(changeCheck.project.value
+  ...(props.canCheckForChanges
     ? [{
-        id: 'check', label: changeCheck.isChecking.value ? 'Checking...' : 'Check for changes', icon: 'refresh' as const,
-        busy: changeCheck.isChecking.value, disabled: changeCheck.isChecking.value,
+        id: 'check', label: props.isCheckingForChanges ? 'Checking...' : 'Check for changes', icon: 'refresh' as const,
+        busy: props.isCheckingForChanges, disabled: props.isCheckingForChanges,
         title: 'Checks the repository for new commits and builds the branch if there are any (scans the whole project)',
-        onClick: checkForChanges,
+        onClick: () => emit('checkForChanges'),
       }]
     : []),
-  { id: 'jenkins', label: 'Open in Jenkins', href: props.job.url, end: true },
+  { id: 'jenkins', label: 'Open in Jenkins', href: props.jobUrl, end: true },
 ]);
-
-async function start() {
-  isStarting.value = true;
-  message.value = null;
-
-  try {
-    await jenkins.startBuild(props.job.fullName, parameters.value.length > 0 ? values.value : undefined);
-    // The build shows up in the list as scheduled, no message needed
-    showStartForm.value = false;
-    notifyActivityChanged();
-    emit('buildStarted');
-  } catch (err) {
-    message.value = { type: 'error', text: `Failed to start build: ${errorMessage(err)}` };
-  } finally {
-    isStarting.value = false;
-  }
-}
 </script>
 
 <template>
@@ -127,11 +59,11 @@ async function start() {
     <Toolbar :actions="actions" />
     <div v-if="message" class="toolbar-message" :class="'text-' + message.type">{{ message.text }}</div>
 
-    <form v-if="showStartForm" class="start-form" @submit.prevent="start">
+    <form v-if="showStartForm" class="start-form" @submit.prevent="emit('start')">
       <ParameterForm v-model="values" :parameters="parameters" :disabled="isStarting" />
       <div class="start-actions">
         <button type="submit" class="btn btn-primary" :disabled="isStarting">{{ isStarting ? 'Starting...' : 'Start build' }}</button>
-        <button type="button" class="btn" :disabled="isStarting" @click="showStartForm = false">Cancel</button>
+        <button type="button" class="btn" :disabled="isStarting" @click="emit('cancelStart')">Cancel</button>
       </div>
     </form>
   </div>

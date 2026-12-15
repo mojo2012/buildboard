@@ -1,79 +1,82 @@
 <script setup lang="ts">
-import { errorMessage } from '#app/utils/errors.ts';
-import { ConsoleLogParser, stripConsoleMarkup, type LogBlock, type LogLineKind } from '#app/utils/consoleLog.ts';
-import type { JenkinsBuild, JenkinsStageTiming } from '#app/api/JenkinsApi.ts';
+import type { JenkinsStageTiming } from '#app/api/JenkinsApi.ts';
+import type { BuildConsoleState } from '#app/composables/useBuildConsole.ts';
+import { ConsoleLogParser, type LogBlock, type LogLineKind } from '#app/utils/consoleLog.ts';
 import { formatDuration } from '#app/utils/format.ts';
-import { useFlowNodeLogs } from '#app/composables/useFlowNodeLogs.ts';
-import { useJenkinsApi } from '#app/composables/useJenkinsApi.ts';
 import { computed, nextTick, onMounted, onUnmounted, onUpdated, reactive, ref, useTemplateRef, watch } from 'vue';
 
+/**
+ * Console log of a build, grouped by stage. Generic: the owning view streams
+ * and loads the state (useBuildConsole) and passes it in as props; shown/hidden
+ * tell it to start/stop streaming, and loadFlowNodes asks it for the logs of
+ * the flow nodes on screen. Grouping, search and scrolling are presentation
+ * and stay here.
+ */
 const props = defineProps<{
-  build: JenkinsBuild;
+  /** The build's console page in Jenkins */
+  consoleUrl: string;
+  /** The log as plain text, opened in a new tab */
+  consoleTextUrl: string;
+  /** Start of the build, for the duration of the preamble block */
+  buildTimestamp: number;
+  rawOutput: string;
+  isLoading: boolean;
+  isStreaming: boolean;
+  error: string | null;
+  /** The parsed log; absent until the owning view has started streaming it */
+  parser?: BuildConsoleState['parser'];
+  /** Changes whenever the parser has parsed new output */
+  version: number;
+  /** Logs of the flow nodes (steps) loaded so far, by node id */
+  flowNodeLogs?: BuildConsoleState['flowNodeLogs'];
+  /** Changes whenever a flow node log changed */
+  flowNodeVersion: number;
+  stageTimings: BuildConsoleState['stageTimings'];
+  /** Ticks while streaming, for the duration of running blocks */
+  now: number;
 }>();
 
-const jenkins = useJenkinsApi();
+const emit = defineEmits<{
+  shown: [];
+  hidden: [];
+  /** Logs of the flow nodes on screen: windowed blocks only need their ends (minLines lines) */
+  loadFlowNodes: [windowedFlowNodes: string[][], fullFlowNodes: string[], minLines: number];
+}>();
 
-const rawOutput = ref('');
-const isLoading = ref(true);
-const isStreaming = ref(false);
-const error = ref<string | null>(null);
 const showRaw = ref(false);
 const logElement = useTemplateRef<HTMLElement>('log');
 
-// The parser mutates plain objects; version tells Vue when to rebuild the rows
-const parser = new ConsoleLogParser();
-const version = ref(0);
+// Until the owning view passes the streamed state in, the log is empty
+const emptyParser = new ConsoleLogParser();
+const emptyFlowNodeLogs: BuildConsoleState['flowNodeLogs'] = new Map();
+const parser = computed(() => props.parser ?? emptyParser);
+const flowNodeLogs = computed(() => props.flowNodeLogs ?? emptyFlowNodeLogs);
+
 // Blocks start collapsed
 const expanded = reactive(new Set<number>());
-
-let stopStreaming: (() => void) | undefined;
 
 /*
  * Content of the blocks of a pipeline: the logs of their flow nodes (steps), loaded when a block
  * is shown and continued while its steps run. Without flow node notes in the log (no pipeline,
  * old format) the content comes from the combined log.
  */
-const FLOW_NODE_REFRESH_MS = 2000;
-const flowNodeLogs = useFlowNodeLogs(props.build);
-let flowNodeTimer: ReturnType<typeof setInterval> | undefined;
-
 const usesFlowNodeLogs = computed(() => {
-  void version.value;
-  return parser.hasFlowNodes;
+  void props.version;
+  return parser.value.hasFlowNodes;
 });
 
 /*
  * Durations of the blocks: the log has no timestamps, so they come from the stage timings of
- * the Pipeline Stage View plugin, refreshed while the build runs. now ticks for running blocks.
+ * the Pipeline Stage View plugin, refreshed by the owning view while the build runs.
  */
-const TIMINGS_REFRESH_MS = 5000;
-const stageTimings = ref<JenkinsStageTiming[]>([]);
-const now = ref(Date.now());
-let timingsTimer: ReturnType<typeof setTimeout> | undefined;
-let clockTimer: ReturnType<typeof setInterval> | undefined;
-let unmounted = false;
-
-async function loadStageTimings() {
-  try {
-    stageTimings.value = await jenkins.getStageTimings(props.build);
-  } catch {
-    // Durations are optional; keep the last known ones
-  }
-}
-
-async function refreshStageTimings() {
-  await loadStageTimings();
-  if (isStreaming.value && !unmounted) timingsTimer = setTimeout(refreshStageTimings, TIMINGS_REFRESH_MS);
-}
-
 /** Stage timing per block id: the n-th block with a name gets the n-th stage of that name */
 const timingByBlock = computed(() => {
-  void version.value;
+  void props.version;
   const byName = new Map<string, JenkinsStageTiming[]>();
-  stageTimings.value.forEach((timing) => byName.set(timing.name, [...(byName.get(timing.name) ?? []), timing]));
+  props.stageTimings.forEach((timing) => byName.set(timing.name, [...(byName.get(timing.name) ?? []), timing]));
 
   const result = new Map<number, JenkinsStageTiming>();
-  for (const block of parser.blocks()) {
+  for (const block of parser.value.blocks()) {
     if (block.kind !== 'stage' && block.kind !== 'branch') continue;
     const timing = byName.get(block.title)?.shift();
     if (timing) result.set(block.id, timing);
@@ -83,11 +86,11 @@ const timingByBlock = computed(() => {
 
 /** The block, or a stage in it, printed an error or failed according to Jenkins */
 function isFailed(block: LogBlock): boolean {
-  void flowNodeLogs.version.value;
+  void props.flowNodeVersion;
   if (block.hasError) return true;
   const failed = (b: LogBlock): boolean =>
     timingByBlock.value.get(b.id)?.status === 'FAILED' ||
-    b.items.some(i => i.type === 'flowNode' && flowNodeLogs.logs.get(i.id)?.hasError) ||
+    b.items.some(i => i.type === 'flowNode' && flowNodeLogs.value.get(i.id)?.hasError) ||
     b.children.some(c => c.type === 'block' && failed(c));
   return failed(block);
 }
@@ -103,9 +106,9 @@ function blockDuration(block: LogBlock): number | undefined {
 
   if (block.kind === 'preamble') {
     // From the start of the build to the start of the first stage
-    const first = stageTimings.value[0];
-    if (first) return Math.max(0, first.startTimeMillis - props.build.timestamp);
-    return block.open && isStreaming.value ? now.value - props.build.timestamp : undefined;
+    const first = props.stageTimings[0];
+    if (first) return Math.max(0, first.startTimeMillis - props.buildTimestamp);
+    return block.open && props.isStreaming ? props.now - props.buildTimestamp : undefined;
   }
 
   const timing = timingByBlock.value.get(block.id);
@@ -122,7 +125,7 @@ function blockEnd(block: LogBlock): number {
   let end = 0;
   if (timing && timing.status !== 'NOT_EXECUTED') {
     const running = timing.status === 'IN_PROGRESS' || timing.status === 'PAUSED_PENDING_INPUT';
-    end = running ? Math.max(timing.startTimeMillis + timing.durationMillis, now.value) : timing.startTimeMillis + timing.durationMillis;
+    end = running ? Math.max(timing.startTimeMillis + timing.durationMillis, props.now) : timing.startTimeMillis + timing.durationMillis;
   }
   for (const child of block.children) {
     if (child.type === 'block') end = Math.max(end, blockEnd(child));
@@ -149,13 +152,13 @@ type Row =
  * blocks, and the flow nodes whose logs it shows: per windowed block, and completely
  */
 const view = computed(() => {
-  void version.value;
-  void flowNodeLogs.version.value;
+  void props.version;
+  void props.flowNodeVersion;
   const rows: Row[] = [];
   const windowedFlowNodes: string[][] = [];
   const fullFlowNodes: string[] = [];
 
-  const isWindowed = (block: LogBlock) => isStreaming.value && block !== parser.root && !showAllLines.has(block.id);
+  const isWindowed = (block: LogBlock) => props.isStreaming && block !== parser.value.root && !showAllLines.has(block.id);
 
   const header = (block: LogBlock, depth: number) => {
     rows.push({ type: 'header', key: `b${block.id}`, depth, block });
@@ -187,7 +190,7 @@ const view = computed(() => {
         pushSegment(`s${item.segment.id}`, item.segment.kind, item.segment.text);
       } else {
         ids.push(item.id);
-        const log = flowNodeLogs.logs.get(item.id);
+        const log = flowNodeLogs.value.get(item.id);
         if (!log) missing = true;
         else if (log.failed) rows.push({ type: 'message', key: `f${item.id}`, depth, text: 'The output of a step could not be loaded.' });
         else {
@@ -203,7 +206,7 @@ const view = computed(() => {
     const hasContent = rows.length > before;
     // In the window, older flow nodes stay unloaded once the newer ones have enough lines
     if (missing && (!windowed || !hasContent)) rows.push({ type: 'message', key: `l${block.id}`, depth, text: 'Loading…' });
-    else if (!hasContent && block !== parser.root) rows.push({ type: 'message', key: `e${block.id}`, depth, text: 'No output' });
+    else if (!hasContent && block !== parser.value.root) rows.push({ type: 'message', key: `e${block.id}`, depth, text: 'No output' });
 
     return partial || (missing && ownLines >= LIVE_WINDOW_LINES);
   };
@@ -213,7 +216,7 @@ const view = computed(() => {
     for (const child of block.children) {
       if (child.type === 'segment') {
         rows.push({ type: 'segment', key: `s${child.id}`, depth, kind: child.kind, text: child.text });
-      } else if (child.kind === 'preamble' && !parser.isPipeline) {
+      } else if (child.kind === 'preamble' && !parser.value.isPipeline) {
         // Not a pipeline (e.g. freestyle job): plain output without groups
         visitChildren(child, depth);
       } else if (child.children.length > 0 || child.kind !== 'preamble') {
@@ -260,26 +263,20 @@ const view = computed(() => {
     if (isWindowed(block)) applyLiveWindow(block, start, depth, incomplete);
   };
 
-  visit(parser.root, 0);
+  visit(parser.value.root, 0);
   return { rows, windowedFlowNodes, fullFlowNodes };
 });
 
 const rows = computed(() => view.value.rows);
 
-/** Flow nodes whose logs are on screen */
-function visibleFlowNodes(): string[] {
-  return [...view.value.windowedFlowNodes.flat(), ...view.value.fullFlowNodes];
-}
-
 // Load the logs of flow nodes as their blocks are shown: in the window only their ends
 watch(view, ({ windowedFlowNodes, fullFlowNodes }) => {
-  windowedFlowNodes.forEach(ids => flowNodeLogs.loadTail(ids, LIVE_WINDOW_LINES));
-  flowNodeLogs.loadFull(fullFlowNodes);
+  emit('loadFlowNodes', windowedFlowNodes, fullFlowNodes, LIVE_WINDOW_LINES);
 });
 
 const hasBlocks = computed(() => {
-  void version.value;
-  return parser.isPipeline;
+  void props.version;
+  return parser.value.isPipeline;
 });
 
 function toggle(block: LogBlock) {
@@ -292,7 +289,7 @@ function collapseAll() {
 }
 
 function expandAll() {
-  parser.blocks().forEach((block) => expanded.add(block.id));
+  parser.value.blocks().forEach((block) => expanded.add(block.id));
 }
 
 function isScrolledToBottom(el: HTMLElement): boolean {
@@ -350,7 +347,7 @@ const matches = computed<SearchMatch[]>(() => {
       result.push({ rowKey, occurrence: occurrence++ });
     }
   };
-  if (showRaw.value) scan('raw', rawOutput.value);
+  if (showRaw.value) scan('raw', props.rawOutput);
   else rows.value.forEach((row) => scan(row.key, rowText(row)));
   return result;
 });
@@ -406,7 +403,7 @@ watch(searchQuery, async (query) => {
   if (searchExpandedFor !== query) {
     searchExpandedFor = query;
     expandAll();
-    parser.blocks().forEach((block) => showAllLines.add(block.id));
+    parser.value.blocks().forEach((block) => showAllLines.add(block.id));
   }
   currentMatch.value = 0;
   await nextTick();
@@ -454,63 +451,26 @@ function scrollLog(to: 'top' | 'bottom') {
   el?.scrollTo({ top: to === 'top' ? 0 : el.scrollHeight, behavior: 'smooth' });
 }
 
-async function appendOutput(chunk: string) {
+/*
+ * Follow the log as new output arrives (version changes on every chunk and
+ * when the stream ends), but only if the user hasn't scrolled up to read
+ * something. The watcher runs before the new output is rendered, so the
+ * scroll position is still the one from before it arrived.
+ */
+watch(() => props.version, async () => {
   const el = logElement.value;
-  // Follow the log only if the user hasn't scrolled up to read something
   const follow = !el || isScrolledToBottom(el);
-
-  // Without hidden console notes and ANSI colors (e.g. from the AnsiColor plugin)
-  rawOutput.value += stripConsoleMarkup(chunk);
-  await parser.append(chunk);
-  version.value++;
-  isLoading.value = false;
-
   await scrollToBottomIf(follow);
-}
-
-async function finishOutput() {
-  const el = logElement.value;
-  const follow = !el || isScrolledToBottom(el);
-
-  await parser.finish();
-  version.value++;
-  isLoading.value = false;
-  isStreaming.value = false;
-  clearInterval(clockTimer);
-  // Last output of the steps that were still running
-  clearInterval(flowNodeTimer);
-  flowNodeLogs.refreshRunning(visibleFlowNodes());
-  // Final durations of the stages
-  clearTimeout(timingsTimer);
-  loadStageTimings();
-
-  scrollToBottomIf(follow);
-}
+});
 
 onMounted(() => {
-  isStreaming.value = true;
-  refreshStageTimings();
-  clockTimer = setInterval(() => (now.value = Date.now()), 1000);
-  flowNodeTimer = setInterval(() => flowNodeLogs.refreshRunning(visibleFlowNodes()), FLOW_NODE_REFRESH_MS);
-  stopStreaming = jenkins.streamBuildConsoleOutput(props.build, appendOutput, {
-    onDone: finishOutput,
-    onError: (err) => {
-      isLoading.value = false;
-      isStreaming.value = false;
-      clearInterval(clockTimer);
-      clearInterval(flowNodeTimer);
-      error.value = errorMessage(err);
-    },
-  });
+  emit('shown');
+  // Joining a log that is already streaming (the same build shown elsewhere)
+  // starts at its end, like a freshly streamed one
+  if (props.rawOutput) scrollToBottomIf(true);
 });
 
-onUnmounted(() => {
-  unmounted = true;
-  stopStreaming?.();
-  clearTimeout(timingsTimer);
-  clearInterval(clockTimer);
-  clearInterval(flowNodeTimer);
-});
+onUnmounted(() => emit('hidden'));
 </script>
 
 <template>
@@ -525,7 +485,7 @@ onUnmounted(() => {
         <input v-model="showRaw" type="checkbox" />
         Raw
       </label>
-      <a :href="build.url + 'console'" target="_blank" rel="noopener">Open in Jenkins</a>
+      <a :href="consoleUrl" target="_blank" rel="noopener">Open in Jenkins</a>
     </div>
     <div v-if="error" class="console-error">Failed to load console output: {{ error }}</div>
     <div v-else class="console-frame" @keydown="onLogKeydown">
@@ -543,7 +503,7 @@ onUnmounted(() => {
                 @click="searchOpen ? closeSearch() : openSearch()">
           <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><circle cx="7" cy="7" r="4.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M10.5 10.5 L14 14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
         </button>
-        <a :href="jenkins.buildConsoleTextUrl(build)" target="_blank" rel="noopener"
+        <a :href="consoleTextUrl" target="_blank" rel="noopener"
            title="Open log as plain text in a new tab" aria-label="Open log as plain text in a new tab">
           <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M6 3 H3 a1 1 0 0 0 -1 1 v9 a1 1 0 0 0 1 1 h9 a1 1 0 0 0 1 -1 V10 M9 2 h5 v5 M14 2 L8.5 7.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
         </a>

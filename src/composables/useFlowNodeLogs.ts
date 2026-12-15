@@ -77,7 +77,13 @@ export function useFlowNodeLogs(build: JenkinsBuild) {
 			} else if (mode === "tail") {
 				// A negative offset returns no text, only the size
 				const probe = await jenkins.getFlowNodeLog(build, id, -1);
-				from = start = Math.max(0, (probe?.size ?? 0) - TAIL_BYTES);
+				if (!probe) {
+					// Node without a log (e.g. block start): remember it, don't ask again
+					logs.set(id, { raw: "", from: 0, size: 0, running: false, failed: false, segments: [], lineCount: 0, hasError: false });
+					version.value++;
+					return;
+				}
+				from = start = Math.max(0, probe.size - TAIL_BYTES);
 			}
 
 			const chunk = await jenkins.getFlowNodeLog(build, id, start);

@@ -2,8 +2,8 @@ import { onUnmounted } from "vue";
 
 /**
  * Tiny app-wide signal: "something was started or changed in Jenkins".
- * Actions like starting a build or a scan emit it, so the activity menu in the
- * header refreshes right away instead of waiting for its next poll.
+ * Actions like starting a build or a scan emit it, so the activity polling
+ * refreshes right away instead of waiting for its next poll.
  */
 const listeners = new Set<() => void>();
 

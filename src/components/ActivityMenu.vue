@@ -1,65 +1,32 @@
 <script setup lang="ts">
 import type { JenkinsQueuedItem, JenkinsRunningItem } from '#app/api/JenkinsApi.ts';
-import { activity, setActivity } from '#app/composables/useActivity.ts';
-import { onActivityChanged } from '#app/composables/useActivitySignal.ts';
-import { useJenkinsApi } from '#app/composables/useJenkinsApi.ts';
 import { useDismiss } from '#app/composables/useDismiss.ts';
-import { usePolling } from '#app/composables/usePolling.ts';
-import { itemRoute } from '#app/routing/itemRoutes.ts';
-import { errorMessage } from '#app/utils/errors.ts';
 import { formatDuration } from '#app/utils/format.ts';
-import { computed, onUnmounted, ref, useTemplateRef, watch } from 'vue';
-import { useRouter } from 'vue-router';
+import { computed, ref, useTemplateRef, watch } from 'vue';
 
 /**
  * Header menu showing what Jenkins is doing right now:
  * running builds, multibranch/organization scans and the build queue.
+ * Generic: the shell polls the activity and passes it in (now ticks every
+ * second while the menu is open); opening an item is an event.
  */
-const jenkins = useJenkinsApi();
-const router = useRouter();
+const props = defineProps<{
+  running: JenkinsRunningItem[];
+  queued: JenkinsQueuedItem[];
+  isLoaded: boolean;
+  error: string | null;
+  now: number;
+}>();
 
-const ACTIVE_POLL_MS = 5000;
-const IDLE_POLL_MS = 10000;
-/** After something was started: quick refreshes, as Jenkins needs a moment to move it from the queue to an executor */
-const AFTER_CHANGE_DELAYS_MS = [500, 2000];
+const emit = defineEmits<{
+  open: [item: JenkinsRunningItem | JenkinsQueuedItem, kind: 'build' | 'scan'];
+  'open-change': [open: boolean];
+}>();
 
-// Shared with the views, which refresh when something of their jobs changes
-const running = activity.running;
-const queued = activity.queued;
-const isLoaded = activity.isLoaded;
-const error = ref<string | null>(null);
 const isOpen = ref(false);
-const now = ref(Date.now());
-
 const menuElement = useTemplateRef<HTMLElement>('menu');
 
-let clockTimer: ReturnType<typeof setInterval> | undefined;
-let quickRefreshes: number[] = [];
-
-const activeCount = computed(() => running.value.length + queued.value.length);
-
-async function refresh() {
-  try {
-    setActivity(await jenkins.getActivity());
-    error.value = null;
-  } catch (err) {
-    error.value = errorMessage(err);
-    if (!isLoaded.value) setActivity({ running: [], queued: [] });
-  }
-}
-
-// Poll faster while something happens or the user is looking
-const polling = usePolling(
-  refresh,
-  () => quickRefreshes.shift() ?? (activeCount.value > 0 || isOpen.value ? ACTIVE_POLL_MS : IDLE_POLL_MS),
-  { immediate: true }
-);
-
-// Something was started from this app: refresh soon
-onActivityChanged(() => {
-  quickRefreshes = [...AFTER_CHANGE_DELAYS_MS];
-  polling.schedule();
-});
+const activeCount = computed(() => props.running.length + props.queued.length);
 
 function toggle() {
   isOpen.value = !isOpen.value;
@@ -69,43 +36,26 @@ function close() {
   isOpen.value = false;
 }
 
-watch(isOpen, (open) => {
-  if (open) {
-    polling.refresh();
-    now.value = Date.now();
-    clockTimer = setInterval(() => (now.value = Date.now()), 1000);
-  } else {
-    clearInterval(clockTimer);
-  }
-});
+watch(isOpen, (open) => emit('open-change', open));
 
 useDismiss(menuElement, () => isOpen.value, close);
 
-onUnmounted(() => clearInterval(clockTimer));
-
 function elapsed(since?: number): string {
-  return since ? formatDuration(Math.max(0, now.value - since)) : '';
+  return since ? formatDuration(Math.max(0, props.now - since)) : '';
 }
 
 /** Progress in percent from Jenkins, or estimated from the duration of previous builds */
 function progressOf(item: JenkinsRunningItem): number | null {
   if (item.progress >= 0) return item.progress;
   if (item.timestamp && item.estimatedDuration && item.estimatedDuration > 0) {
-    return Math.min(99, Math.round(((now.value - item.timestamp) / item.estimatedDuration) * 100));
+    return Math.min(99, Math.round(((props.now - item.timestamp) / item.estimatedDuration) * 100));
   }
   return null;
 }
 
-/** Opens the matching page in this app; falls back to Jenkins for items without a page */
 function open(item: JenkinsRunningItem | JenkinsQueuedItem, kind: 'build' | 'scan') {
   close();
-
-  // Builds open their job; branch indexing belongs to a multibranch project, which has a page here
-  if (item.jobFullName && (kind === 'build' || item.url.includes('/indexing/'))) {
-    router.push(itemRoute(item.jobFullName));
-  } else {
-    window.open(item.url, '_blank', 'noopener');
-  }
+  emit('open', item, kind);
 }
 
 function consoleUrl(item: JenkinsRunningItem): string {

@@ -10,15 +10,19 @@ import NewItemDialog from '#app/components/NewItemDialog.vue';
 import Spinner from '#app/components/Spinner.vue';
 import UserMenu from '#app/components/UserMenu.vue';
 import { watchJobActivity } from '#app/composables/useActivity.ts';
+import { useActivityPolling } from '#app/composables/useActivityPolling.ts';
+import { useCurrentUser } from '#app/composables/useCurrentUser.ts';
+import type { JenkinsQueuedItem, JenkinsRunningItem } from '#app/api/JenkinsApi.ts';
 import { expandPathTo, findItem, itemTree as items, loadItemTree } from '#app/composables/useItemTree.ts';
 import { favorites, favoritesOpen, toggleFavorite, toggleFavoritesOpen } from '#app/composables/useFavorites.ts';
 import BranchStatusIcon from '#app/components/BranchStatusIcon.vue';
 import { displayPath } from '#app/utils/itemNames.ts';
 import { JENKINS_URL, useJenkinsApi } from '#app/composables/useJenkinsApi.ts';
 import { useBranding } from '#app/composables/useBranding.ts';
-import { useStandaloneAuth } from '#app/composables/useStandaloneAuth.ts';
+import { logoutStandalone, useStandaloneAuth } from '#app/composables/useStandaloneAuth.ts';
 import { provideNavigationFilter } from '#app/composables/useNavigationFilter.ts';
 import { closeNewItemDialog, newItemDialog, openNewItemDialog } from '#app/composables/useNewItemDialog.ts';
+import { useNewItemForm } from '#app/composables/useNewItemForm.ts';
 import { SIDEBAR_MIN_WIDTH, useSidebar } from '#app/composables/useSidebar.ts';
 import { IS_PLUGIN, IS_STANDALONE, publicUrl } from '#app/config/runtime.ts';
 import { itemRoute, routeFullName } from '#app/routing/itemRoutes.ts';
@@ -26,6 +30,8 @@ import { computed, ref, useTemplateRef, watch } from 'vue';
 import { RouterView, useRoute, useRouter } from 'vue-router';
 
 let jenkins = useJenkinsApi();
+const buildVersion = __BUILD_VERSION__;
+const buildDate = __BUILD_DATE__;
 const route = useRoute();
 const router = useRouter();
 
@@ -46,6 +52,81 @@ function loadRecentBuildCount() {
     .catch(() => undefined);
 }
 
+// Header menus are generic: the shell loads/polls their data and handles their events
+const currentUser = useCurrentUser(() => jenkins);
+const activityMenuOpen = ref(false);
+const activityPolling = useActivityPolling(() => jenkins, activityMenuOpen);
+
+/** Opens the matching page in this app; falls back to Jenkins for items without a page */
+function openActivityItem(item: JenkinsRunningItem | JenkinsQueuedItem, kind: 'build' | 'scan') {
+  // Builds open their job; branch indexing belongs to a multibranch project, which has a page here
+  if (item.jobFullName && (kind === 'build' || item.url.includes('/indexing/'))) {
+    router.push(itemRoute(item.jobFullName));
+  } else {
+    window.open(item.url, '_blank', 'noopener');
+  }
+}
+
+// New-item assistant: the shell owns the form (useNewItemForm), the dialog is
+// generic and only receives props/models and emits events
+const {
+  step: newItemStep,
+  kind: newItemKind,
+  itemType: newItemType,
+  typeOptions: newItemTypeOptions,
+  repository: newItemRepository,
+  usesRepository: newItemUsesRepository,
+  hasRepository: newItemHasRepository,
+  parent: newItemParent,
+  parentLabel: newItemParentLabel,
+  folderOptions: newItemFolderOptions,
+  name: newItemName,
+  nameMessage: newItemNameMessage,
+  nameSuggested: newItemNameSuggested,
+  description: newItemDescription,
+  repositoryUrl: newItemRepositoryUrl,
+  repositorySuggestions: newItemRepositorySuggestions,
+  repositoryLoading: newItemRepositoryLoading,
+  repositoryError: newItemRepositoryError,
+  sshUrlSuggestion: newItemSshUrlSuggestion,
+  accessCheck: newItemAccessCheck,
+  credentialsId: newItemCredentialsId,
+  credentialOptions: newItemCredentialOptions,
+  credentialsLoading: newItemCredentialsLoading,
+  credentialsError: newItemCredentialsError,
+  scriptPath: newItemScriptPath,
+  branch: newItemBranch,
+  periodicScan: newItemPeriodicScan,
+  scanAfterCreate: newItemScanAfterCreate,
+  detailsValid: newItemDetailsValid,
+  detailsHint: newItemDetailsHint,
+  configXml: newItemConfigXml,
+  isCreating: newItemIsCreating,
+  createError: newItemCreateError,
+  open: openNewItemForm,
+  close: closeNewItemForm,
+  chooseType: chooseNewItemType,
+  goTo: goToNewItemStep,
+  checkAccess: checkNewItemAccess,
+  onRepositoryBlur: onNewItemRepositoryBlur,
+  markNameEdited: markNewItemNameEdited,
+  markCredentialsEdited: markNewItemCredentialsEdited,
+  create: createNewItem,
+} = useNewItemForm(() => jenkins);
+
+watch(() => newItemDialog.open, (open) => {
+  if (open) openNewItemForm(newItemDialog.parent);
+  else closeNewItemForm();
+});
+
+/** Creates the item, closes the dialog and opens the created item */
+async function onCreateNewItem() {
+  const created = await createNewItem();
+  if (!created) return;
+  closeNewItemDialog();
+  await router.push(itemRoute(created));
+}
+
 function startApp() {
   if (appStarted) return;
   appStarted = true;
@@ -54,6 +135,8 @@ function startApp() {
   // All folders, projects and branches (hierarchical)
   loadItemTree(jenkins).catch((ex) => console.error(ex));
   loadRecentBuildCount();
+  currentUser.load();
+  activityPolling.start();
   if (!IS_PLUGIN) {
     jenkins.getRootUrl().then((rootUrl) => (manageUrl.value = new URL('manage/', rootUrl).toString())).catch(() => undefined);
   }
@@ -127,7 +210,10 @@ watch(() => items.value.length > 0, (ready) => {
     </div>
     <span class="app-title"></span>
     <div class="header-right">
-      <ActivityMenu />
+      <ActivityMenu :running="activityPolling.running.value" :queued="activityPolling.queued.value"
+                    :is-loaded="activityPolling.isLoaded.value" :error="activityPolling.error.value"
+                    :now="activityPolling.now.value"
+                    @open="openActivityItem" @open-change="activityMenuOpen = $event" />
       <a :href="manageUrl" target="_blank" rel="noopener" class="header-button" title="Manage Jenkins (new tab)" aria-label="Manage Jenkins">
         <svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true">
           <path d="M8.6 2.5h2.8l.4 2.1 1.5.9 2-.7 1.4 2.4-1.6 1.4v1.8l1.6 1.4-1.4 2.4-2-.7-1.5.9-.4 2.1H8.6l-.4-2.1-1.5-.9-2 .7-1.4-2.4 1.6-1.4V9.1L3.3 7.7l1.4-2.4 2 .7 1.5-.9z"
@@ -135,7 +221,9 @@ watch(() => items.value.length > 0, (ready) => {
           <circle cx="10" cy="10" r="2.4" fill="none" stroke="currentColor" stroke-width="1.4" />
         </svg>
       </a>
-      <UserMenu />
+      <UserMenu :user="currentUser.user.value" :error="currentUser.error.value" :show-logout="IS_STANDALONE"
+                :build-version="buildVersion" :build-date="buildDate"
+                @retry="currentUser.load" @logout="logoutStandalone" />
     </div>
   </header>
 
@@ -226,8 +314,25 @@ watch(() => items.value.length > 0, (ready) => {
        (the sidebar only appears with the item tree) -->
   <div v-else class="app-loading"><Spinner /></div>
 
-  <NewItemDialog v-if="newItemDialog.open" :parent="newItemDialog.parent" :parent-locked="newItemDialog.parentLocked"
-                 @close="closeNewItemDialog" />
+  <NewItemDialog v-if="newItemDialog.open" :step="newItemStep" :kind="newItemKind" :item-type="newItemType"
+                 :types="newItemTypeOptions" :parent-locked="newItemDialog.parentLocked"
+                 v-model:parent="newItemParent" :parent-label="newItemParentLabel" :folder-options="newItemFolderOptions"
+                 v-model:name="newItemName" :name-message="newItemNameMessage" :name-suggested="newItemNameSuggested"
+                 v-model:description="newItemDescription"
+                 :repository="newItemRepository" :uses-repository="newItemUsesRepository" :has-repository="newItemHasRepository"
+                 v-model:repository-url="newItemRepositoryUrl" :repository-suggestions="newItemRepositorySuggestions"
+                 :repository-loading="newItemRepositoryLoading" :repository-error="newItemRepositoryError"
+                 :ssh-url-suggestion="newItemSshUrlSuggestion" :access-check="newItemAccessCheck"
+                 v-model:credentials-id="newItemCredentialsId" :credential-options="newItemCredentialOptions"
+                 :credentials-loading="newItemCredentialsLoading" :credentials-error="newItemCredentialsError"
+                 v-model:script-path="newItemScriptPath" v-model:branch="newItemBranch"
+                 v-model:periodic-scan="newItemPeriodicScan" v-model:scan-after-create="newItemScanAfterCreate"
+                 :details-valid="newItemDetailsValid" :details-hint="newItemDetailsHint"
+                 :config-xml="newItemConfigXml" :is-creating="newItemIsCreating" :create-error="newItemCreateError"
+                 @close="closeNewItemDialog" @choose-type="chooseNewItemType" @go-to="goToNewItemStep"
+                 @check-access="checkNewItemAccess" @repository-blur="onNewItemRepositoryBlur"
+                 @name-input="markNewItemNameEdited" @credentials-input="markNewItemCredentialsEdited"
+                 @create="onCreateNewItem" />
   <ItemContextMenu />
   </template>
 </template>

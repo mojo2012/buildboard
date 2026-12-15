@@ -16,20 +16,23 @@
 
 ## Components
 
-Generic (props in, events out): `TreeRow` (App, Navigation), `ResultBadge`
-(BranchDetails, ProjectOverview), `Pagination` (BranchView), `Tabs`
-(BranchDetails, ProjectView), `Spinner` (everywhere), `BranchStatusIcon`
-(App, Navigation, ProjectOverview), `BreadCrumbs` (BranchView, ProjectView),
-`toolbar/Toolbar`, `toolbar/ToolbarButton`, `toolbar/ToolbarIconSvg`
-(BranchToolbar, ProjectOverview, ProjectView).
+Generic (props in, events out): `TreeRow` (App, Navigation), `ActivityMenu`,
+`UserMenu` (App; data loaded/polled by the shell via `useActivityPolling` /
+`useCurrentUser`), `NewItemDialog` (App; form owned by the shell via
+`useNewItemForm`), `BranchToolbar` (BranchView; logic in
+`useBranchToolbar`), `ProjectOverview` (ProjectView; logic in
+`useProjectOverview`), `BranchDetails` (HomeView, BranchView; pass-through
+for `BuildConsoleOutput`/`BuildParameters` state and events),
+`BuildConsoleOutput` and `BuildParameters` (BranchDetails; logic in
+`useBuildConsole` / `useBuildParameters`, wired by BranchView/HomeView),
+`BuildInfo`, `ResultBadge` (BranchDetails, ProjectOverview), `Pagination`
+(BranchView), `Tabs` (BranchDetails, ProjectView), `Spinner` (everywhere),
+`BranchStatusIcon` (App, Navigation, ProjectOverview), `BreadCrumbs`
+(BranchView, ProjectView), `config/ConfigForm`, `config/XmlEditor`
+(ProjectView), `params/ParameterForm` (BranchToolbar, BuildParameters),
+`HeaderBrand`, `ItemContextMenu` (App), `toolbar/Toolbar`,
+`toolbar/ToolbarButton`, `toolbar/ToolbarIconSvg` (BranchToolbar,
+ProjectOverview, ProjectView).
 
-With domain logic (see architecture.md, to be made generic gradually):
-`Navigation` (App), `BranchDetails` (HomeView, BranchView; uses
-`BuildConsoleOutput`, `BuildInfo`, `BuildParameters`, `ResultBadge`,
-`Tabs`, `Spinner`), `ProjectOverview` (ProjectView), `BranchToolbar`
-(BranchView; uses `Toolbar`, `ParameterForm`), `BuildConsoleOutput`,
-`BuildInfo`, `BuildParameters` (BranchDetails; uses `ParameterForm`),
-`config/ConfigForm`, `config/XmlEditor` (ProjectView),
-`params/ParameterForm` (BranchToolbar, BuildParameters), `NewItemDialog`,
-`ActivityMenu`, `UserMenu`, `HeaderBrand`, `ItemContextMenu`, `LoginView`
-(all App).
+Accepted exceptions (shell/route, see architecture.md): `Navigation`,
+`LoginView` (both App).

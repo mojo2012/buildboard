@@ -1,59 +1,82 @@
 <script setup lang="ts">
 import SelectInput from '#app/components/SelectInput.vue';
-import { HttpError } from '#app/api/HttpError.ts';
-import type { JenkinsCredential } from '#app/api/JenkinsApi.ts';
-import { notifyActivityChanged } from '#app/composables/useActivitySignal.ts';
-import { listFolders, reloadItemTree } from '#app/composables/useItemTree.ts';
-import { useJenkinsApi } from '#app/composables/useJenkinsApi.ts';
-import { useRepositorySuggestions } from '#app/composables/useRepositorySuggestions.ts';
-import { useKeyedCheck } from '#app/composables/useKeyedCheck.ts';
-import {
-  buildNewItemXml,
-  isRepositoryCredential,
-  isSshCredential,
-  isSshUrl,
-  missingPlugin,
-  newItemTypes,
-  repositoryMode,
-  suggestCredentials,
-  validateItemName,
-  validateRepositoryUrl,
-  type InstalledPlugins,
-  type NewItemKind,
-  type NewItemOptions,
-} from '#app/config/newItem.ts';
-import { itemRoute } from '#app/routing/itemRoutes.ts';
-import { errorMessage } from '#app/utils/errors.ts';
-import { normalizeRepositoryUrl, repositoryName, toSshUrl } from '#app/utils/gitLinks.ts';
-import { displayPath } from '#app/utils/itemNames.ts';
-import { readStored, writeStored } from '#app/utils/storage.ts';
-import { computed, onMounted, onUnmounted, ref, useTemplateRef, watch } from 'vue';
-import { useRouter } from 'vue-router';
+import type { CheckResult } from '#app/composables/useKeyedCheck.ts';
+import type { NewItemSelectOption, NewItemStep, NewItemTypeOption } from '#app/composables/useNewItemForm.ts';
+import type { NewItemKind, NewItemType } from '#app/config/newItem.ts';
+import { computed, onMounted, useTemplateRef } from 'vue';
 
 /**
  * Assistant for creating a new item (type, then repository/name/folder, then a review),
- * shown as a modal dialog above the current page.
+ * shown as a modal dialog above the current page. Generic: the app shell owns the form
+ * (useNewItemForm) and passes its state in as props/models; choosing a type, checking
+ * the repository, creating the item and closing are events.
  */
 const props = defineProps<{
-  /** Preselected folder (full name); "" is the Jenkins root */
-  parent?: string;
+  step: NewItemStep;
+  kind: NewItemKind;
+  itemType: Pick<NewItemType, 'label' | 'description' | 'usesBranch' | 'usesScriptPath'>;
+  types: NewItemTypeOption[];
   /** The folder is fixed (opened for that folder): shown, but can't be changed */
   parentLocked?: boolean;
+  folderOptions: NewItemSelectOption[];
+  /** The chosen folder as shown in the review */
+  parentLabel: string;
+  /** Repository of the chosen type: required, optional or not applicable */
+  repository: NewItemType['repository'];
+  usesRepository: boolean;
+  hasRepository: boolean;
+  repositorySuggestions: string[];
+  repositoryLoading: boolean;
+  repositoryError: string | null;
+  /** SSH URL offered instead of the entered HTTPS URL, if any */
+  sshUrlSuggestion: string | null;
+  /** Result of checking whether Jenkins can read the repository */
+  accessCheck: CheckResult | null;
+  credentialOptions: NewItemSelectOption[];
+  credentialsLoading: boolean;
+  credentialsError: string | null;
+  /** Message shown below the name field */
+  nameMessage: string | null;
+  /** The name still is the one suggested from the repository */
+  nameSuggested: boolean;
+  detailsValid: boolean;
+  /** Why "Next" is disabled on the details step */
+  detailsHint: string | null;
+  configXml: string;
+  isCreating: boolean;
+  createError: string | null;
 }>();
+
+const name = defineModel<string>('name', { required: true });
+const parent = defineModel<string>('parent', { required: true });
+const description = defineModel<string>('description', { required: true });
+const repositoryUrl = defineModel<string>('repositoryUrl', { required: true });
+const credentialsId = defineModel<string>('credentialsId', { required: true });
+const scriptPath = defineModel<string>('scriptPath', { required: true });
+const branch = defineModel<string>('branch', { required: true });
+const periodicScan = defineModel<boolean>('periodicScan', { required: true });
+const scanAfterCreate = defineModel<boolean>('scanAfterCreate', { required: true });
 
 const emit = defineEmits<{
   (e: 'close'): void;
+  (e: 'chooseType', kind: NewItemKind): void;
+  (e: 'goTo', step: NewItemStep): void;
+  (e: 'checkAccess'): void;
+  (e: 'repositoryBlur'): void;
+  /** The name was typed by the user (no longer suggested from the repository) */
+  (e: 'nameInput'): void;
+  /** Credentials were chosen by the user (no longer preselected) */
+  (e: 'credentialsInput'): void;
+  (e: 'create'): void;
 }>();
 
-const router = useRouter();
-const jenkins = useJenkinsApi();
 const dialog = useTemplateRef<HTMLDialogElement>('dialog');
 
 onMounted(() => dialog.value?.showModal());
 
 /** Closing is blocked while the item is being created */
 function close() {
-  if (!isCreating.value) emit('close');
+  if (!props.isCreating) emit('close');
 }
 
 /** Escape key: the native dialog would close itself, the parent decides instead */
@@ -62,226 +85,12 @@ function onCancel(event: Event) {
   close();
 }
 
-type Step = 'type' | 'details' | 'review';
-const steps: Array<{ id: Step; label: string }> = [
+const steps: Array<{ id: NewItemStep; label: string }> = [
   { id: 'type', label: 'Type' },
   { id: 'details', label: 'Details' },
   { id: 'review', label: 'Review' },
 ];
-const step = ref<Step>('type');
-const stepIndex = computed(() => steps.findIndex(s => s.id === step.value));
-
-/* ----- Form state ----- */
-
-const kind = ref<NewItemKind>('multibranch');
-const itemType = computed(() => newItemTypes.find(t => t.kind === kind.value)!);
-
-/* ----- Installed plugins: types whose plugins are missing can't be chosen ----- */
-
-const installedPlugins = ref<InstalledPlugins>({ git: true });
-
-Promise.all([jenkins.getCreatableItemClasses(), jenkins.isGitPluginInstalled()])
-  .then(([itemClasses, git]) => (installedPlugins.value = { itemClasses, git }));
-
-/** Repository of the chosen type; none without the Git plugin */
-const repository = computed(() => repositoryMode(itemType.value, installedPlugins.value));
-
-const folders = computed(() => listFolders());
-const parent = ref(folders.value.some(f => f.fullName === props.parent) ? props.parent! : '');
-const name = ref('');
-/** The name was typed by the user (and is no longer suggested from the repository) */
-const nameEdited = ref(false);
-const description = ref('');
-const repositoryUrl = ref('');
-const { suggestions: repositorySuggestions, loading: repositoryLoading } = useRepositorySuggestions();
-const credentialsId = ref('');
-const credentialsEdited = ref(false);
-const scriptPath = ref('Jenkinsfile');
-const branch = ref('main');
-const periodicScan = ref(true);
-const scanAfterCreate = ref(true);
-
-const usesRepository = computed(() => repository.value !== 'none');
-const hasRepository = computed(() => usesRepository.value && repositoryUrl.value.trim() !== '');
-const fullName = computed(() => (parent.value ? `${parent.value}/` : '') + name.value.trim());
-
-/* ----- Credentials ----- */
-
-const credentials = ref<JenkinsCredential[]>([]);
-const credentialsError = ref<string | null>(null);
-const credentialsLoading = ref(true);
-
-const repositoryCredentials = computed(() => credentials.value.filter(isRepositoryCredential));
-
-/** Credentials used last, per kind of URL, as the default for the next project */
-const LAST_CREDENTIALS_KEY = 'buildboard.newItem.credentials';
-const lastUsedCredentials = (ssh: boolean) => readStored<Record<string, string>>(LAST_CREDENTIALS_KEY, {})[ssh ? 'ssh' : 'https'];
-
-function rememberCredentials(ssh: boolean, id: string) {
-  writeStored(LAST_CREDENTIALS_KEY, { ...readStored(LAST_CREDENTIALS_KEY, {}), [ssh ? 'ssh' : 'https']: id });
-}
-
-/** Preselects credentials matching the URL, unless the user chose some */
-function preselectCredentials() {
-  if (credentialsEdited.value || !repositoryUrl.value.trim()) return;
-  credentialsId.value = suggestCredentials(repositoryCredentials.value, repositoryUrl.value, lastUsedCredentials(isSshUrl(repositoryUrl.value)));
-}
-
-jenkins.getCredentials()
-  .then(list => {
-    credentials.value = list;
-    preselectCredentials();
-  })
-  .catch(err => (credentialsError.value = err instanceof HttpError && err.status === 404
-    ? 'The Credentials plugin isn\'t installed, so no credentials can be chosen.'
-    : errorMessage(err)))
-  .finally(() => { credentialsLoading.value = false; });
-
-/* ----- Repository ----- */
-
-const repositoryError = computed(() => {
-  if (!usesRepository.value) return null;
-  if (!repositoryUrl.value.trim()) return repository.value === 'required' ? validateRepositoryUrl('') : null;
-  return validateRepositoryUrl(repositoryUrl.value);
-});
-
-/** HTTPS URL of a known host while SSH key credentials are selected: offer the SSH URL */
-const sshUrlSuggestion = computed(() =>
-  hasRepository.value && !isSshUrl(repositoryUrl.value) && isSshCredential(credentials.value.find(c => c.id === credentialsId.value))
-    ? toSshUrl(repositoryUrl.value)
-    : null
-);
-
-watch(repositoryUrl, (url) => {
-  if (!nameEdited.value) name.value = url.trim() ? repositoryName(url) : '';
-  preselectCredentials();
-});
-
-/** Web URLs copied from the browser become clone URLs */
-function onRepositoryBlur() {
-  repositoryUrl.value = normalizeRepositoryUrl(repositoryUrl.value);
-}
-
-/** Whether Jenkins can read the repository; the result belongs to the URL and credentials it was made for */
-const accessCheck = useKeyedCheck(
-  () => `${repositoryUrl.value.trim()}\n${credentialsId.value}`,
-  () => jenkins.checkGitRepository(repositoryUrl.value.trim(), credentialsId.value),
-  (err) => ({ status: 'error', message: `The check failed: ${errorMessage(err)}` })
-);
-const currentAccessCheck = accessCheck.current;
-
-function checkAccess() {
-  if (hasRepository.value && !repositoryError.value) accessCheck.run();
-}
-
-/* ----- Name ----- */
-
-const nameError = computed(() => validateItemName(name.value));
-/** Server-side check (name already taken, ...), debounced while typing */
-const nameCheck = useKeyedCheck(
-  () => fullName.value,
-  () => jenkins.checkItemName(parent.value, name.value.trim()),
-  // Not decisive: Jenkins checks the name again when creating
-  () => ({ status: 'ok' })
-);
-const currentNameCheck = nameCheck.current;
-let nameCheckTimer: ReturnType<typeof setTimeout> | undefined;
-
-watch(fullName, () => {
-  clearTimeout(nameCheckTimer);
-  if (nameError.value) return;
-  nameCheck.markChecking();
-  nameCheckTimer = setTimeout(nameCheck.run, 350);
-});
-
-onUnmounted(() => clearTimeout(nameCheckTimer));
-
-/** Message shown below the name field (only once the user typed something) */
-const nameMessage = computed(() => {
-  if (!name.value && !nameEdited.value) return null;
-  return nameError.value ?? (currentNameCheck.value?.status === 'error' ? currentNameCheck.value.message : null);
-});
-
-/* ----- Steps ----- */
-
-const detailsValid = computed(() =>
-  !nameError.value &&
-  currentNameCheck.value?.status === 'ok' &&
-  !repositoryError.value
-);
-
-/** Why "Next" is disabled on the details step */
-const detailsHint = computed(() => {
-  if (repositoryError.value && repositoryUrl.value.trim()) return null; // shown at the field
-  if (!repositoryUrl.value.trim() && repository.value === 'required') return 'Enter the repository URL.';
-  if (nameError.value) return name.value ? null : 'Enter a name.';
-  if (currentNameCheck.value?.status !== 'ok' && !nameMessage.value) return 'Checking the name...';
-  return null;
-});
-
-function chooseType(next: NewItemKind) {
-  if (missingPlugin(newItemTypes.find(t => t.kind === next)!, installedPlugins.value)) return;
-  kind.value = next;
-  step.value = 'details';
-}
-
-function goTo(target: Step) {
-  if (target === 'review') {
-    if (!detailsValid.value) return;
-    // Check access once, so the review can show whether Jenkins can read the repository
-    if (hasRepository.value && !currentAccessCheck.value) checkAccess();
-  }
-  step.value = target;
-}
-
-/* ----- Create ----- */
-
-const options = computed<NewItemOptions>(() => ({
-  kind: kind.value,
-  description: description.value.trim(),
-  repositoryUrl: hasRepository.value ? repositoryUrl.value.trim() : '',
-  credentialsId: hasRepository.value ? credentialsId.value : '',
-  scriptPath: scriptPath.value,
-  branch: branch.value,
-  periodicScan: periodicScan.value,
-}));
-
-const configXml = computed(() => buildNewItemXml(options.value));
-const isCreating = ref(false);
-const createError = ref<string | null>(null);
-
-async function create() {
-  if (!detailsValid.value || isCreating.value) return;
-
-  isCreating.value = true;
-  createError.value = null;
-
-  try {
-    // Jenkins only answers "400" for invalid names, so check once more for a readable message
-    const nameProblem = await jenkins.checkItemName(parent.value, name.value.trim()).catch(() => null);
-    if (nameProblem) throw new Error(nameProblem);
-
-    const created = await jenkins.createItem(parent.value, name.value.trim(), configXml.value);
-
-    if (hasRepository.value && credentialsId.value) rememberCredentials(isSshUrl(repositoryUrl.value), credentialsId.value);
-
-    if (kind.value === 'multibranch' && scanAfterCreate.value) {
-      await jenkins.scanMultibranchProject(created).catch(err => console.error('Scan failed to start', err));
-      notifyActivityChanged();
-    }
-
-    await reloadItemTree(jenkins, created).catch(err => console.error('Failed to reload the tree', err));
-    isCreating.value = false;
-    emit('close');
-    await router.push(itemRoute(created));
-  } catch (err) {
-    createError.value = errorMessage(err);
-  } finally {
-    isCreating.value = false;
-  }
-}
-
-const folderLabel = (fullName: string) => displayPath(fullName);
+const stepIndex = computed(() => steps.findIndex(s => s.id === props.step));
 </script>
 
 <template>
@@ -301,7 +110,7 @@ const folderLabel = (fullName: string) => displayPath(fullName);
       <ol class="stepper">
         <li v-for="(s, index) in steps" :key="s.id"
             :class="{ active: s.id === step, done: index < stepIndex }">
-          <button type="button" :disabled="index >= stepIndex" @click="goTo(s.id)">
+          <button type="button" :disabled="index >= stepIndex" @click="emit('goTo', s.id)">
             <span class="step-number">{{ index + 1 }}</span>
             <span class="step-label">{{ s.label }}</span>
           </button>
@@ -310,10 +119,10 @@ const folderLabel = (fullName: string) => displayPath(fullName);
 
       <!-- Step 1: type -->
       <div v-if="step === 'type'" class="type-list" role="radiogroup" aria-label="Type">
-        <button v-for="type in newItemTypes" :key="type.kind" type="button" class="type-card"
-                role="radio" :aria-checked="type.kind === kind" :class="{ selected: type.kind === kind && !missingPlugin(type, installedPlugins) }"
-                :disabled="missingPlugin(type, installedPlugins) !== null"
-                @click="chooseType(type.kind)">
+        <button v-for="type in types" :key="type.kind" type="button" class="type-card"
+                role="radio" :aria-checked="type.kind === kind" :class="{ selected: type.kind === kind && !type.missingPlugin }"
+                :disabled="type.missingPlugin !== null"
+                @click="emit('chooseType', type.kind)">
           <svg class="type-icon" viewBox="0 0 24 24" width="28" height="28" aria-hidden="true">
             <!-- Branches -->
             <g v-if="type.kind === 'multibranch'" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
@@ -337,15 +146,15 @@ const folderLabel = (fullName: string) => displayPath(fullName);
           <span class="type-text">
             <strong>{{ type.label }}</strong>
             <small>{{ type.description }}</small>
-            <small v-if="missingPlugin(type, installedPlugins)" class="type-missing">
-              Requires the {{ missingPlugin(type, installedPlugins) }} plugin, which isn't installed.
+            <small v-if="type.missingPlugin" class="type-missing">
+              Requires the {{ type.missingPlugin }} plugin, which isn't installed.
             </small>
           </span>
         </button>
       </div>
 
       <!-- Step 2: details -->
-      <form v-else-if="step === 'details'" class="details-form" novalidate @submit.prevent="goTo('review')">
+      <form v-else-if="step === 'details'" class="details-form" novalidate @submit.prevent="emit('goTo', 'review')">
         <p class="step-intro">{{ itemType.label }}: {{ itemType.description }}</p>
 
         <template v-if="usesRepository">
@@ -357,15 +166,15 @@ const folderLabel = (fullName: string) => displayPath(fullName);
                 <SelectInput id="new-repository" v-model="repositoryUrl" editable
                            :options="repositorySuggestions" :loading="repositoryLoading"
                            placeholder="git@ssh.bitbucket.org:efriends-at/repository.git"
-                           :aria-invalid="!!(repositoryUrl && repositoryError)" @blur="onRepositoryBlur" />
-                <button type="button" class="btn" :disabled="!hasRepository || !!repositoryError || currentAccessCheck?.status === 'checking'"
-                        @click="checkAccess">
-                  {{ currentAccessCheck?.status === 'checking' ? 'Checking...' : 'Check access' }}
+                           :aria-invalid="!!(repositoryUrl && repositoryError)" @blur="emit('repositoryBlur')" />
+                <button type="button" class="btn" :disabled="!hasRepository || !!repositoryError || accessCheck?.status === 'checking'"
+                        @click="emit('checkAccess')">
+                  {{ accessCheck?.status === 'checking' ? 'Checking...' : 'Check access' }}
                 </button>
               </div>
               <small v-if="repositoryUrl && repositoryError" class="field-error">{{ repositoryError }}</small>
-              <small v-else-if="currentAccessCheck?.status === 'ok'" class="field-ok">✓ Jenkins can access the repository.</small>
-              <small v-else-if="currentAccessCheck?.status === 'error'" class="field-error pre">{{ currentAccessCheck.message }}</small>
+              <small v-else-if="accessCheck?.status === 'ok'" class="field-ok">✓ Jenkins can access the repository.</small>
+              <small v-else-if="accessCheck?.status === 'error'" class="field-error pre">{{ accessCheck.message }}</small>
               <small v-if="sshUrlSuggestion" class="field-help">
                 The selected credentials are an SSH key, which needs an SSH URL.
                 <button type="button" class="link-button" @click="repositoryUrl = sshUrlSuggestion!">Use {{ sshUrlSuggestion }}</button>
@@ -377,8 +186,8 @@ const folderLabel = (fullName: string) => displayPath(fullName);
             <label for="new-credentials">Credentials</label>
             <div>
               <SelectInput id="new-credentials" v-model="credentialsId" editable :disabled="!hasRepository" :loading="credentialsLoading"
-                           :options="[{ value: '', label: '— none —' }, ...repositoryCredentials.map((c) => ({ value: c.id, label: c.displayName }))]"
-                           @update:model-value="credentialsEdited = true" />
+                           :options="credentialOptions"
+                           @update:model-value="emit('credentialsInput')" />
               <small v-if="credentialsError" class="field-error">Failed to load credentials: {{ credentialsError }}</small>
             </div>
           </div>
@@ -412,9 +221,9 @@ const folderLabel = (fullName: string) => displayPath(fullName);
           <label for="new-name">Name</label>
           <div>
             <input id="new-name" v-model="name" type="text" autocomplete="off" spellcheck="false"
-                   :aria-invalid="!!nameMessage" @input="nameEdited = true" />
+                   :aria-invalid="!!nameMessage" @input="emit('nameInput')" />
             <small v-if="nameMessage" class="field-error">{{ nameMessage }}</small>
-            <small v-else-if="!nameEdited && name && hasRepository" class="field-help">Suggested from the repository name.</small>
+            <small v-else-if="nameSuggested" class="field-help">Suggested from the repository name.</small>
           </div>
         </div>
 
@@ -422,7 +231,7 @@ const folderLabel = (fullName: string) => displayPath(fullName);
           <label for="new-parent">Folder</label>
           <div>
             <SelectInput id="new-parent" v-model="parent" :disabled="parentLocked"
-                         :options="[{ value: '', label: 'Jenkins (top level)' }, ...folders.map((folder) => ({ value: folder.fullName, label: folderLabel(folder.fullName) }))]" />
+                         :options="folderOptions" />
             <small v-if="parentLocked" class="field-help">Created in this folder (opened from its menu).</small>
           </div>
         </div>
@@ -435,7 +244,7 @@ const folderLabel = (fullName: string) => displayPath(fullName);
         </div>
 
         <div class="wizard-actions">
-          <button type="button" class="btn" @click="step = 'type'">Back</button>
+          <button type="button" class="btn" @click="emit('goTo', 'type')">Back</button>
           <span v-if="detailsHint" class="actions-hint">{{ detailsHint }}</span>
           <button type="submit" class="btn btn-primary" :disabled="!detailsValid">Next</button>
         </div>
@@ -449,13 +258,13 @@ const folderLabel = (fullName: string) => displayPath(fullName);
           <dt>Name</dt>
           <dd>{{ name }}</dd>
           <dt>Folder</dt>
-          <dd>{{ parent ? folderLabel(parent) : 'Jenkins (top level)' }}</dd>
+          <dd>{{ parentLabel }}</dd>
           <template v-if="hasRepository">
             <dt>Repository</dt>
             <dd>
               <code>{{ repositoryUrl }}</code>
-              <span v-if="currentAccessCheck?.status === 'checking'" class="muted"> – checking access...</span>
-              <span v-else-if="currentAccessCheck?.status === 'ok'" class="field-ok"> – accessible ✓</span>
+              <span v-if="accessCheck?.status === 'checking'" class="muted"> – checking access...</span>
+              <span v-else-if="accessCheck?.status === 'ok'" class="field-ok"> – accessible ✓</span>
             </dd>
             <dt>Credentials</dt>
             <dd>{{ credentialsId || '— none —' }}</dd>
@@ -474,10 +283,10 @@ const folderLabel = (fullName: string) => displayPath(fullName);
           </template>
         </dl>
 
-        <div v-if="currentAccessCheck?.status === 'error'" class="message message-warning">
+        <div v-if="accessCheck?.status === 'error'" class="message message-warning">
           <strong>Jenkins can't access the repository</strong> with these credentials.
           You can still create the project and fix the source later.
-          <pre>{{ currentAccessCheck.message }}</pre>
+          <pre>{{ accessCheck.message }}</pre>
         </div>
 
         <label v-if="kind === 'multibranch'" class="checkbox-label scan-option">
@@ -500,8 +309,8 @@ const folderLabel = (fullName: string) => displayPath(fullName);
         <div v-if="createError" class="message message-error">Failed to create the project: {{ createError }}</div>
 
         <div class="wizard-actions">
-          <button type="button" class="btn" :disabled="isCreating" @click="step = 'details'">Back</button>
-          <button type="button" class="btn btn-primary" :disabled="isCreating || !detailsValid" @click="create">
+          <button type="button" class="btn" :disabled="isCreating" @click="emit('goTo', 'details')">Back</button>
+          <button type="button" class="btn btn-primary" :disabled="isCreating || !detailsValid" @click="emit('create')">
             {{ isCreating ? 'Creating...' : 'Create' }}
           </button>
         </div>

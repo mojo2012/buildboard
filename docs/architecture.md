@@ -15,22 +15,35 @@
   services (API client, item tree, favorites, sidebar) live in composables
   and are wired up by the app shell (`App.vue`) or the view, not by leaf
   components.
+- Shared or repeated logic goes into a composable instead of being copied
+  into components or views: for example `useJenkinsApi` for API access,
+  `usePolling` for repeated loading, `useDismiss` for closing popups, and
+  (when needed) things like a `useLocalStorage` for persisted state. A
+  composable is wired up by the shell or view that owns the state; generic
+  components only receive its results as props and report back via events.
 
-## Current state (checked 2026-12-13)
+## Current state (checked 2026-12-14)
 
-Mostly there, with known deviations to clean up gradually:
+All components are generic props-in/events-out, with two accepted
+exceptions:
 
 - Good: `TreeRow`, `ResultBadge`, `Pagination`, `Tabs`, `Spinner`,
-  `BranchStatusIcon`, `BreadCrumbs` are generic props-in/events-out
-  components. Views (`HomeView`, `ProjectView`, `BranchView`, `ItemView`)
-  own their route data.
-- Deviations: several larger components still contain domain logic and
-  API access instead of receiving props and emitting events, notably
-  `BranchDetails`, `ProjectOverview`, `BuildConsoleOutput`,
-  `BranchToolbar`, `BuildParameters`, `NewItemDialog`, `ActivityMenu`,
-  `UserMenu`, `LoginView`, and `Navigation` (router + tree state).
+  `BranchStatusIcon`, `BreadCrumbs`, `SelectInput`, `BranchDetails`,
+  `ConfigForm`, `XmlEditor`, `ParameterForm`, `HeaderBrand`,
+  `ItemContextMenu`, and the toolbar components. The larger ones too:
+  `UserMenu`/`ActivityMenu` (shell loads via `useCurrentUser` /
+  `useActivityPolling`), `NewItemDialog` (shell owns its form via
+  `useNewItemForm`, reusing `useRepositorySuggestions`, and navigates to
+  the created item), `BranchToolbar` (`useBranchToolbar` in
+  `BranchView`), `BuildParameters` (`useBuildParameters`) and
+  `BuildConsoleOutput` (`useBuildConsole`), both wired by
+  `BranchView`/`HomeView` and passed through `BranchDetails`, and
+  `ProjectOverview` (`useProjectOverview` in `ProjectView`, which also
+  navigates). Views (`HomeView`, `ProjectView`, `BranchView`,
+  `ItemView`) own their route data.
+- Exceptions: `Navigation` (router + tree state) and `LoginView` (auth
+  logic, local storage) are accepted as shell/route components.
   `App.vue` is the shell and legitimately owns sidebar, favorites, and
   session state.
-- Direction: when touching one of these, move its logic into the owning
-  view (or a composable the view calls) and make the component generic.
-  No big-bang refactor.
+- Direction: new components follow the model above; shared logic goes
+  into composables wired by the owning view or shell.

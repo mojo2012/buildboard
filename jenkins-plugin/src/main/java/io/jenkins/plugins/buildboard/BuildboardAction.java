@@ -82,16 +82,25 @@ public class BuildboardAction implements RootAction {
     }
 
     /**
-     * Repository URLs used by existing items, as a JSON array. One request instead of
+     * Repository and server URLs used by existing items, as JSON
+     * {@code {"repositories":[...],"servers":[...]}}. One request instead of
      * fetching every item's config.xml from the browser. Only items the user may read.
      */
     private void serveRepositories(StaplerResponse2 rsp) throws IOException {
         Pattern urlPattern = Pattern.compile("<(?:remote|repository)>([^<]+)</");
+        Pattern serverPattern = Pattern.compile("<serverUrl>([^<]+)</");
         TreeSet<String> urls = new TreeSet<>();
+        TreeSet<String> servers = new TreeSet<>();
         for (AbstractItem item : Jenkins.get().getAllItems(AbstractItem.class)) {
             if (!item.hasPermission(Item.READ)) continue;
             try {
-                Matcher matcher = urlPattern.matcher(item.getConfigFile().asString());
+                String config = item.getConfigFile().asString();
+                Matcher serverMatcher = serverPattern.matcher(config);
+                while (serverMatcher.find()) {
+                    String server = serverMatcher.group(1).trim();
+                    if (!server.isEmpty()) servers.add(server);
+                }
+                Matcher matcher = urlPattern.matcher(config);
                 while (matcher.find()) {
                     String url = matcher.group(1).trim();
                     if (url.startsWith("https://") || url.startsWith("http://")
@@ -104,12 +113,17 @@ public class BuildboardAction implements RootAction {
             }
         }
         rsp.setContentType("application/json;charset=UTF-8");
+        rsp.getWriter().write("{\"repositories\":" + jsonArray(urls)
+                + ",\"servers\":" + jsonArray(servers) + "}");
+    }
+
+    private static String jsonArray(TreeSet<String> values) {
         StringBuilder json = new StringBuilder("[");
-        for (String url : urls) {
+        for (String value : values) {
             if (json.length() > 1) json.append(',');
-            json.append('"').append(url.replace("\\", "\\\\").replace("\"", "\\\"")).append('"');
+            json.append('"').append(value.replace("\\", "\\\\").replace("\"", "\\\"")).append('"');
         }
-        rsp.getWriter().write(json.append(']').toString());
+        return json.append(']').toString();
     }
 
     /**

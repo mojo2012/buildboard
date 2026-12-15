@@ -3,7 +3,7 @@ import { computed, ref, watch } from "vue";
 
 /**
  * What Jenkins is doing right now (running builds and scans, the queue), shared app-wide.
- * The activity menu in the header polls it all the time; views use it to notice builds of their
+ * The app shell polls it all the time (useActivityPolling); views use it to notice builds of their
  * jobs that were started or finished elsewhere (SCM trigger, scan, other users), so they don't
  * have to poll while nothing of theirs runs.
  */
@@ -17,7 +17,7 @@ export const activity = {
 	isLoaded: computed(() => isLoaded.value),
 };
 
-/** Stores the latest poll result (called by the activity menu) */
+/** Stores the latest poll result (called by useActivityPolling) */
 export function setActivity(next: { running: JenkinsRunningItem[]; queued: JenkinsQueuedItem[] }): void {
 	running.value = next.running;
 	queued.value = next.queued;

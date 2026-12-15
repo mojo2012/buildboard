@@ -1,22 +1,23 @@
 <script setup lang="ts">
-const buildVersion = __BUILD_VERSION__;
-const buildDate = __BUILD_DATE__;
 import type { JenkinsUser } from '#app/api/JenkinsApi.ts';
 import { useDismiss } from '#app/composables/useDismiss.ts';
-import { useJenkinsApi } from '#app/composables/useJenkinsApi.ts';
-import { logoutStandalone } from '#app/composables/useStandaloneAuth.ts';
-import { IS_STANDALONE } from '#app/config/runtime.ts';
-import { errorMessage } from '#app/utils/errors.ts';
 import { computed, ref, useTemplateRef } from 'vue';
 
 /**
  * Header menu of the user the app is connected as: profile and links to the
- * account settings in Jenkins.
+ * account settings in Jenkins. Generic: the shell loads the user and passes
+ * it in; retrying a failed load and logging out are events.
  */
-const jenkins = useJenkinsApi();
+const props = defineProps<{
+  user: JenkinsUser | null;
+  error: string | null;
+  showLogout: boolean;
+  buildVersion: string;
+  buildDate: string;
+}>();
 
-const user = ref<JenkinsUser | null>(null);
-const error = ref<string | null>(null);
+const emit = defineEmits<{ retry: []; logout: [] }>();
+
 const isOpen = ref(false);
 
 const menuElement = useTemplateRef<HTMLElement>('menu');
@@ -32,33 +33,22 @@ const settingsPages = [
   { path: 'builds', label: 'My builds', hint: 'Builds started by you' },
 ];
 
-async function load() {
-  error.value = null;
-  try {
-    user.value = await jenkins.getCurrentUser();
-  } catch (err) {
-    error.value = errorMessage(err);
-  }
-}
-
-load();
-
 /** "Jenkins Admin" -> "JA", "admin" -> "AD" */
 const initials = computed(() => {
-  const name = user.value?.fullName ?? '';
+  const name = props.user?.fullName ?? '';
   const words = name.split(/[\s._-]+/).filter(Boolean);
   const letters = words.length > 1 ? words[0][0] + words[words.length - 1][0] : name.slice(0, 2);
   return letters.toUpperCase() || '?';
 });
 
 function settingsUrl(path: string): string {
-  return new URL(path, user.value!.url.replace(/\/?$/, '/')).toString();
+  return new URL(path, props.user!.url.replace(/\/?$/, '/')).toString();
 }
 
 function toggle() {
   isOpen.value = !isOpen.value;
   // Retry when opening after a failed load
-  if (isOpen.value && error.value) load();
+  if (isOpen.value && props.error) emit('retry');
 }
 
 function close() {
@@ -110,7 +100,7 @@ function close() {
           </li>
         </ul>
 
-        <button v-if="IS_STANDALONE" type="button" class="btn logout-button" @click="logoutStandalone">
+        <button v-if="showLogout" type="button" class="btn logout-button" @click="emit('logout')">
           Log out
         </button>
 

@@ -1,162 +1,54 @@
 <script setup lang="ts">
-import type { JenkinsBranchSummary, JenkinsBuild, JenkinsItemBase, JenkinsScanStatus } from '#app/api/JenkinsApi.ts';
+import type { JenkinsBranchSummary, JenkinsBuild, JenkinsScanStatus } from '#app/api/JenkinsApi.ts';
 import BranchStatusIcon from '#app/components/BranchStatusIcon.vue';
 import ResultBadge from '#app/components/ResultBadge.vue';
 import Spinner from '#app/components/Spinner.vue';
 import Toolbar from '#app/components/toolbar/Toolbar.vue';
 import type { ToolbarAction } from '#app/components/toolbar/types.ts';
-import { watchJobActivity } from '#app/composables/useActivity.ts';
-import { notifyActivityChanged } from '#app/composables/useActivitySignal.ts';
-import { useJenkinsApi } from '#app/composables/useJenkinsApi.ts';
-import { usePolling } from '#app/composables/usePolling.ts';
-import { itemRoute } from '#app/routing/itemRoutes.ts';
 import { buildDuration, isWaitingForInput, startedBy } from '#app/utils/builds.ts';
-import { errorMessage } from '#app/utils/errors.ts';
 import { formatDateTime, formatRelativeTime } from '#app/utils/format.ts';
-import { computed, onMounted, ref } from 'vue';
-import { useRouter } from 'vue-router';
+import { computed } from 'vue';
 
 /**
  * Overview of a multibranch project: actions (scan) and all branches with their last build.
+ * Generic: ProjectView loads the state (useProjectOverview) and passes it in;
+ * clicks are events.
  */
 const props = defineProps<{
-  project: JenkinsItemBase;
+  /** Jenkins URL of the project ("Open in Jenkins") */
+  projectUrl: string;
+  /** Jenkins URL of the branch indexing log */
+  scanLogUrl: string;
+  /** Branches, most recently built first */
+  branches: JenkinsBranchSummary[];
+  scan: JenkinsScanStatus | null;
+  isLoading: boolean;
+  isRefreshing: boolean;
+  error: string | null;
+  message: { type: 'success' | 'error'; text: string } | null;
+  /** Name of the branch whose build is being started, if any */
+  startingBranch: string | null;
 }>();
 
-const jenkins = useJenkinsApi();
-const router = useRouter();
-
-const SCAN_POLL_MS = 3000;
-const BUILD_POLL_MS = 5000;
-/** Time Jenkins needs to queue a started build or scan before polling makes sense */
-const START_DELAY_MS = 1500;
-
-const branches = ref<JenkinsBranchSummary[]>([]);
-const scan = ref<JenkinsScanStatus | null>(null);
-const isLoading = ref(true);
-const isRefreshing = ref(false);
-const error = ref<string | null>(null);
-const message = ref<{ type: 'success' | 'error'; text: string } | null>(null);
-const startingBranch = ref<string | null>(null);
-/** Something was just started, so the next refresh is due soon */
-let startedSomething = false;
-
-/** Most recently built branches first; branches without builds at the end */
-const sortedBranches = computed(() =>
-  [...branches.value].sort((a, b) => (b.lastBuild?.timestamp ?? 0) - (a.lastBuild?.timestamp ?? 0))
-);
-
-// Ignores responses overtaken by a later request (e.g. a refresh while a poll is running)
-let branchRequestId = 0;
-
-async function loadBranches() {
-  const id = ++branchRequestId;
-  try {
-    const result = await jenkins.getBranches(props.project.fullName);
-    if (id !== branchRequestId) return;
-    branches.value = result;
-    error.value = null;
-  } catch (err) {
-    if (id === branchRequestId) error.value = errorMessage(err);
-  }
-}
-
-async function loadScanStatus() {
-  const wasRunning = scan.value?.running ?? false;
-  try {
-    scan.value = await jenkins.getScanStatus(props.project.fullName);
-  } catch {
-    // The scan status is informative only
-  }
-  // A finished scan may have added or removed branches
-  if (wasRunning && !scan.value?.running) branchPolling.refresh();
-}
-
-// Keep status and durations of running builds current
-const branchPolling = usePolling(loadBranches, () => {
-  if (startedSomething) {
-    startedSomething = false;
-    return START_DELAY_MS;
-  }
-  return branches.value.some(b => b.lastBuild?.building) ? BUILD_POLL_MS : null;
-});
-
-const scanPolling = usePolling(loadScanStatus, () => (scan.value?.running ? SCAN_POLL_MS : null));
-
-// Builds of the branches and scans of the project started or finished elsewhere
-watchJobActivity(
-  name => name === props.project.fullName || name.startsWith(props.project.fullName + '/'),
-  () => {
-    branchPolling.refresh();
-    scanPolling.refresh();
-  }
-);
-
-async function refresh() {
-  isRefreshing.value = true;
-  await Promise.all([branchPolling.refresh(), scanPolling.refresh()]);
-  isRefreshing.value = false;
-}
-
-async function startScan() {
-  message.value = null;
-  try {
-    await jenkins.scanMultibranchProject(props.project.fullName);
-    // Shown as running right away; its log is read once Jenkins started it
-    scan.value = { ...scan.value, running: true };
-    scanPolling.schedule();
-    notifyActivityChanged();
-  } catch (err) {
-    message.value = { type: 'error', text: `Failed to start scan: ${errorMessage(err)}` };
-  }
-}
+const emit = defineEmits<{
+  scan: [];
+  refresh: [];
+  openScanLog: [];
+  openBranch: [branch: JenkinsBranchSummary];
+  buildBranch: [branch: JenkinsBranchSummary];
+}>();
 
 const actions = computed<ToolbarAction[]>(() => [
   {
-    id: 'scan', label: scan.value?.running ? 'Scanning...' : 'Scan Multibranch Pipeline', icon: 'refresh', primary: true,
-    busy: scan.value?.running, disabled: scan.value?.running, onClick: startScan,
+    id: 'scan', label: props.scan?.running ? 'Scanning...' : 'Scan Multibranch Pipeline', icon: 'refresh', primary: true,
+    busy: props.scan?.running, disabled: props.scan?.running, onClick: () => emit('scan'),
   },
-  { id: 'refresh', label: 'Refresh', disabled: isRefreshing.value, onClick: refresh },
-  { id: 'jenkins', label: 'Open in Jenkins', href: props.project.url, end: true },
+  { id: 'refresh', label: 'Refresh', disabled: props.isRefreshing, onClick: () => emit('refresh') },
+  { id: 'jenkins', label: 'Open in Jenkins', href: props.projectUrl, end: true },
 ]);
 
 /** The last scan is listed above the branches (as long as there is one) */
-const showScanRow = computed(() => !!(scan.value?.running || scan.value?.startedAt));
-
-function openScanLog() {
-  window.open(props.project.url + 'indexing/console', '_blank', 'noopener');
-}
-
-/** Builds without parameters start right away; otherwise the branch page with its start form opens */
-async function buildBranch(branch: JenkinsBranchSummary) {
-  if (branch.hasParameters) {
-    router.push(itemRoute(branch.fullName, { start: '1' }));
-    return;
-  }
-
-  startingBranch.value = branch.name;
-  message.value = null;
-  try {
-    await jenkins.startBuild(branch.fullName);
-    message.value = { type: 'success', text: `Build of ${branch.displayName} scheduled.` };
-    notifyActivityChanged();
-    startedSomething = true;
-    branchPolling.schedule();
-  } catch (err) {
-    message.value = { type: 'error', text: `Failed to start build: ${errorMessage(err)}` };
-  } finally {
-    startingBranch.value = null;
-  }
-}
-
-function openBranch(branch: JenkinsBranchSummary) {
-  router.push(itemRoute(branch.fullName));
-}
-
-onMounted(async () => {
-  await refresh();
-  isLoading.value = false;
-});
+const showScanRow = computed(() => !!(props.scan?.running || props.scan?.startedAt));
 </script>
 
 <template>
@@ -178,7 +70,7 @@ onMounted(async () => {
         <div>Actions</div>
       </li>
       <!-- The last branch indexing (scan of the repository), always on top -->
-      <li v-if="showScanRow && scan" class="branch-row scan-row" title="Branch indexing: open its log in Jenkins" @click="openScanLog">
+      <li v-if="showScanRow && scan" class="branch-row scan-row" title="Branch indexing: open its log in Jenkins" @click="emit('openScanLog')">
         <div class="branch-name">
           <svg class="scan-icon" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" :class="{ spinning: scan.running }">
             <path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 2.5v2.6h-2.6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
@@ -189,22 +81,22 @@ onMounted(async () => {
           <ResultBadge :building="scan.running" :result="(scan.result as JenkinsBuild['result']) ?? null" :label="scan.running ? 'SCANNING' : undefined" />
         </div>
         <div class="scan-log">
-          <a :href="project.url + 'indexing/console'" target="_blank" rel="noopener" @click.stop>Log</a>
+          <a :href="scanLogUrl" target="_blank" rel="noopener" @click.stop>Log</a>
         </div>
         <div class="duration">{{ scan.running ? '' : scan.duration }}</div>
         <div class="col-right started">
           <span v-if="scan.startedAt" :title="formatDateTime(scan.startedAt)">{{ formatRelativeTime(scan.startedAt) }}</span>
         </div>
         <div class="actions">
-          <button type="button" class="action-btn" :disabled="scan.running" title="Scan now" @click.stop="startScan">
+          <button type="button" class="action-btn" :disabled="scan.running" title="Scan now" @click.stop="emit('scan')">
             <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
               <path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 2.5v2.6h-2.6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
             </svg>
           </button>
         </div>
       </li>
-      <li v-for="branch in sortedBranches" :key="branch.name" class="branch-row" :class="{ disabled: !branch.buildable }"
-          @click="openBranch(branch)">
+      <li v-for="branch in branches" :key="branch.name" class="branch-row" :class="{ disabled: !branch.buildable }"
+          @click="emit('openBranch', branch)">
         <div class="branch-name">
           <BranchStatusIcon :name="branch.name" :color="branch.color" />
           <span :title="branch.displayName">{{ branch.displayName }}</span>
@@ -229,7 +121,7 @@ onMounted(async () => {
         <div class="actions">
           <button type="button" class="action-btn" :disabled="!branch.buildable || startingBranch === branch.name"
                   :title="branch.hasParameters ? 'Build with parameters (opens the branch)' : 'Build now'"
-                  @click.stop="buildBranch(branch)">
+                  @click.stop="emit('buildBranch', branch)">
             <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M4.5 2.5v11l9-5.5z" fill="currentColor" /></svg>
             <span v-if="branch.hasParameters" class="params-hint">…</span>
           </button>

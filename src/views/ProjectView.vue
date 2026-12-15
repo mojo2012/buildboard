@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { JenkinsItemBase } from '#app/api/JenkinsApi.ts';
+import type { JenkinsBranchSummary, JenkinsItemBase } from '#app/api/JenkinsApi.ts';
 import BreadCrumbs from '#app/components/BreadCrumbs.vue';
 import ConfigForm from '#app/components/config/ConfigForm.vue';
 import XmlEditor from '#app/components/config/XmlEditor.vue';
@@ -7,13 +7,15 @@ import ProjectOverview from '#app/components/ProjectOverview.vue';
 import Spinner from '#app/components/Spinner.vue';
 import Tabs, { type TabDefinition } from '#app/components/Tabs.vue';
 import ToolbarButton from '#app/components/toolbar/ToolbarButton.vue';
-import { itemTree, walkItems } from '#app/composables/useItemTree.ts';
+import { useRepositorySuggestions } from '#app/composables/useRepositorySuggestions.ts';
 import { useJenkinsApi } from '#app/composables/useJenkinsApi.ts';
+import { useProjectOverview } from '#app/composables/useProjectOverview.ts';
 import { getConfigSchema } from '#app/config/index.ts';
 import { parseConfigXml, serializeConfigXml } from '#app/config/xml.ts';
+import { itemRoute } from '#app/routing/itemRoutes.ts';
 import { errorMessage } from '#app/utils/errors.ts';
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import { onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router';
+import { onBeforeRouteLeave, onBeforeRouteUpdate, useRouter } from 'vue-router';
 
 /** Page of a project (multibranch): overview and configuration */
 const props = defineProps<{
@@ -21,8 +23,41 @@ const props = defineProps<{
 }>();
 
 const jenkins = useJenkinsApi();
+const router = useRouter();
 
 const item = ref<JenkinsItemBase | null>(null);
+
+/** Branches and scan of a multibranch project, shown by the generic ProjectOverview */
+const {
+  branches: overviewBranches,
+  scan: overviewScan,
+  isLoading: isOverviewLoading,
+  isRefreshing: isOverviewRefreshing,
+  error: overviewError,
+  message: overviewMessage,
+  startingBranch: overviewStartingBranch,
+  refresh: refreshOverview,
+  startScan: startOverviewScan,
+  startBranchBuild,
+} = useProjectOverview(item);
+
+/** Builds without parameters start right away; otherwise the branch page with its start form opens */
+function buildBranch(branch: JenkinsBranchSummary) {
+  if (branch.hasParameters) {
+    router.push(itemRoute(branch.fullName, { start: '1' }));
+    return;
+  }
+  void startBranchBuild(branch);
+}
+
+function openBranch(branch: JenkinsBranchSummary) {
+  router.push(itemRoute(branch.fullName));
+}
+
+function openScanLog() {
+  if (item.value) window.open(item.value.url + 'indexing/console', '_blank', 'noopener');
+}
+
 /** Config exactly as last returned by Jenkins, used to detect concurrent changes */
 const serverXml = ref('');
 /** serverXml normalized by the browser's serializer, used to detect local changes */
@@ -39,32 +74,14 @@ const savedMessage = ref(false);
 
 const schema = computed(() => (item.value ? getConfigSchema(item.value.type) : undefined));
 
-/** Repository URLs used by other projects, as autocomplete suggestions */
-const repositorySuggestions = ref<string[]>([]);
-const serverSuggestions = ref<string[]>([]);
+/** Repository/server suggestions, shared and cached (see useRepositorySuggestions) */
+const { suggestions: repositorySuggestions, servers: serverSuggestions } = useRepositorySuggestions();
 const credentialSuggestions = ref<{ value: string; label: string }[]>([]);
 async function loadCredentialSuggestions() {
   try {
     const credentials = await jenkins.getCredentials();
     credentialSuggestions.value = credentials.map((c) => ({ value: c.id, label: c.displayName }));
   } catch { /* suggestions are best effort */ }
-}
-async function loadRepositorySuggestions() {
-  const names: string[] = [];
-  walkItems(itemTree.value, (candidate) => {
-    if (candidate.type === 'multibranch') names.push(candidate.fullName);
-  });
-  const found = new Set<string>();
-  const servers = new Set<string>();
-  await Promise.all(names.slice(0, 50).map(async (name) => {
-    try {
-      const config = await jenkins.getItemConfig(name);
-      for (const match of config.matchAll(/<(?:remote|repository)>([^<]+)</g)) { const url = match[1].trim(); if (/^(https?:\/\/|git@|ssh:\/\/)/.test(url)) found.add(url); }
-      for (const match of config.matchAll(/<serverUrl>([^<]+)</g)) servers.add(match[1].trim());
-    } catch { /* suggestions are best effort */ }
-  }));
-  repositorySuggestions.value = [...found].sort();
-  serverSuggestions.value = [...servers].sort();
 }
 
 const isDirty = computed(() => xml.value !== originalXml.value);
@@ -166,7 +183,6 @@ onBeforeRouteUpdate(() => confirmLeave());
 onMounted(() => {
   window.addEventListener('beforeunload', onBeforeUnload);
   load();
-  void loadRepositorySuggestions();
   void loadCredentialSuggestions();
 });
 
@@ -195,7 +211,15 @@ watch(xml, () => {
 
       <Tabs :key="item.fullName" v-model="mainTab" :tabs="mainTabs" class="main-tabs">
         <template #overview>
-          <ProjectOverview v-if="item.type === 'multibranch'" :project="item" />
+          <ProjectOverview v-if="item.type === 'multibranch'"
+                           :project-url="item.url" :scan-log-url="item.url + 'indexing/console'"
+                           :branches="overviewBranches" :scan="overviewScan"
+                           :is-loading="isOverviewLoading" :is-refreshing="isOverviewRefreshing"
+                           :error="overviewError" :message="overviewMessage"
+                           :starting-branch="overviewStartingBranch"
+                           @scan="startOverviewScan" @refresh="refreshOverview"
+                           @open-scan-log="openScanLog" @open-branch="openBranch"
+                           @build-branch="buildBranch" />
         </template>
 
         <template #configuration>
