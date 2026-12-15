@@ -1,23 +1,8 @@
-import type { JenkinsBuild } from "#app/api/JenkinsApi.ts";
+import type { JenkinsBuild } from "#app/types/api/JenkinsBuild.ts";
 import { useJenkinsApi } from "#app/composables/useJenkinsApi.ts";
-import { flowNodeSegments, type LogLineKind } from "#app/utils/consoleLog.ts";
+import { flowNodeSegments } from "#app/utils/consoleLog.ts";
 import { ref } from "vue";
-
-/** Output of one flow node (step) of a pipeline build, completely or only its end */
-export interface FlowNodeLog {
-	raw: string;
-	/** Byte offset raw starts at: 0 if complete, more if only the end was loaded */
-	from: number;
-	/** Byte offset to continue reading from */
-	size: number;
-	/** The step is still running and may print more */
-	running: boolean;
-	/** Loading failed; the content is unknown */
-	failed: boolean;
-	segments: Array<{ key: string; kind: LogLineKind; text: string }>;
-	lineCount: number;
-	hasError: boolean;
-}
+import type { FlowNodeLog } from "#app/types/composables/FlowNodeLog.ts";
 
 /** Requests at the same time, so expanding a large block doesn't flood Jenkins */
 const MAX_CONCURRENT = 6;

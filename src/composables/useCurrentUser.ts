@@ -1,4 +1,5 @@
-import type { JenkinsApi, JenkinsUser } from "#app/api/JenkinsApi.ts";
+import type { JenkinsApi } from "#app/api/JenkinsApi.ts";
+import type { JenkinsUser } from "#app/types/api/JenkinsUser.ts";
 import { errorMessage } from "#app/utils/errors.ts";
 import { ref } from "vue";
 

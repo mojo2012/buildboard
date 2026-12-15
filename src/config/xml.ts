@@ -1,21 +1,7 @@
-/**
- * Helpers to read and modify a Jenkins config.xml in place.
- *
- * The document is edited as DOM, so every element the UI doesn't know about
- * (plugin settings, references, ...) is preserved untouched when saving.
- *
- * Paths are child element names separated by "/", relative to the root element,
- * e.g. "orphanedItemStrategy/daysToKeep". Jenkins element names contain dots
- * (class names), which is why CSS selectors are not used here.
- */
+import { ConfigParseError } from "#app/exceptions/ConfigParseError.ts";
+import type { ParsedConfig } from "#app/types/config/ParsedConfig.ts";
 
-export class ConfigParseError extends Error {}
 
-export interface ParsedConfig {
-	doc: Document;
-	/** Original XML declaration, e.g. <?xml version='1.1' encoding='UTF-8'?> */
-	declaration: string;
-}
 
 const DECLARATION_PATTERN = /^\s*<\?xml[^?]*\?>\s*/;
 

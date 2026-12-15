@@ -1,12 +1,5 @@
 import { onScopeDispose } from "vue";
-
-export interface Polling {
-	/** Runs now and continues polling from there */
-	refresh: () => Promise<void>;
-	/** (Re)schedules the next run without running now, e.g. after the interval changed */
-	schedule: () => void;
-	stop: () => void;
-}
+import type { Polling } from "#app/types/composables/Polling.ts";
 
 /**
  * Calls fn repeatedly as long as interval() returns a delay in ms (null: don't poll for now).

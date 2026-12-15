@@ -3,7 +3,7 @@ import { activity, setActivity } from "#app/composables/useActivity.ts";
 import { onActivityChanged } from "#app/composables/useActivitySignal.ts";
 import { usePolling } from "#app/composables/usePolling.ts";
 import { errorMessage } from "#app/utils/errors.ts";
-import { computed, onUnmounted, ref, watch, type Ref } from "vue";
+import { computed, onUnmounted, ref, watch } from "vue";
 
 const ACTIVE_POLL_MS = 5000;
 const IDLE_POLL_MS = 10000;
@@ -16,7 +16,7 @@ const AFTER_CHANGE_DELAYS_MS = [500, 2000];
  * (after login in standalone mode); isOpen is the activity menu's open state,
  * which speeds up polling and drives the per-second clock for elapsed times.
  */
-export function useActivityPolling(jenkins: () => JenkinsApi, isOpen: Ref<boolean>) {
+export function useActivityPolling(jenkins: () => JenkinsApi, isOpen: () => boolean) {
 	const error = ref<string | null>(null);
 	const now = ref(Date.now());
 	const started = ref(false);
@@ -39,7 +39,7 @@ export function useActivityPolling(jenkins: () => JenkinsApi, isOpen: Ref<boolea
 	// Poll faster while something happens or the user is looking
 	const polling = usePolling(
 		refresh,
-		() => (!started.value ? null : quickRefreshes.shift() ?? (activeCount.value > 0 || isOpen.value ? ACTIVE_POLL_MS : IDLE_POLL_MS))
+		() => (!started.value ? null : quickRefreshes.shift() ?? (activeCount.value > 0 || isOpen() ? ACTIVE_POLL_MS : IDLE_POLL_MS))
 	);
 
 	// Something was started from this app: refresh soon
@@ -49,7 +49,7 @@ export function useActivityPolling(jenkins: () => JenkinsApi, isOpen: Ref<boolea
 		polling.schedule();
 	});
 
-	watch(isOpen, (open) => {
+	watch(() => isOpen(), (open) => {
 		if (open) {
 			polling.refresh();
 			now.value = Date.now();

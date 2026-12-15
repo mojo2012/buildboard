@@ -6,65 +6,12 @@
  * only requires a new schema (see schemas/ and the registry in index.ts).
  */
 import { findElement, getText, removeElement, setText } from "#app/config/xml.ts";
-
-export interface SelectOption {
-	value: string;
-	label: string;
-}
-
-interface FieldBase {
-	id: string;
-	label: string;
-	help?: string;
-	/** Hide the field if the setting doesn't apply to this config (default: always shown) */
-	isAvailable?: (root: Element) => boolean;
-}
-
-export interface TextField extends FieldBase {
-	type: "text" | "textarea";
-	/** Autocomplete suggestions, supplied by the view under this key */
-	suggestionsKey?: string;
-	placeholder?: string;
-	read: (root: Element) => string;
-	write: (root: Element, value: string) => void;
-}
-
-export interface CheckboxField extends FieldBase {
-	type: "checkbox";
-	read: (root: Element) => boolean;
-	write: (root: Element, value: boolean) => void;
-}
-
-export interface NumberField extends FieldBase {
-	type: "number";
-	placeholder?: string;
-	min?: number;
-	/** null = no value / unlimited */
-	read: (root: Element) => number | null;
-	write: (root: Element, value: number | null) => void;
-}
-
-export interface SelectField extends FieldBase {
-	type: "select";
-	/** Static options, or computed from the config (e.g. to include an unknown current value) */
-	options: SelectOption[] | ((root: Element) => SelectOption[]);
-	read: (root: Element) => string;
-	write: (root: Element, value: string) => void;
-}
-
-export type ConfigField = TextField | CheckboxField | NumberField | SelectField;
-
-export interface ConfigSection {
-	id: string;
-	title: string;
-	description?: string;
-	isAvailable?: (root: Element) => boolean;
-	fields: ConfigField[];
-}
-
-export interface ConfigSchema {
-	sections: ConfigSection[];
-}
+import type { SelectOption } from "#app/types/config/SelectOption.ts";
+import type { FieldBase } from "#app/types/config/FieldBase.ts";
+import type { TextField } from "#app/types/config/TextField.ts";
+import type { CheckboxField } from "#app/types/config/CheckboxField.ts";
+import type { NumberField } from "#app/types/config/NumberField.ts";
+import type { SelectField } from "#app/types/config/SelectField.ts";
 
 /* ------------------------------------------------------------------------- */
 /* Field factories for the common case: one value stored in one XML element   */

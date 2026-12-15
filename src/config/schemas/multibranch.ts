@@ -2,7 +2,11 @@
  * Config form for multibranch pipeline projects (WorkflowMultiBranchProject).
  * Everything not covered here stays editable in the XML tab.
  */
-import { ifPresent, textField, type ConfigSchema, type SelectField, type SelectOption, type TextField } from "#app/config/schema.ts";
+import { ifPresent, textField } from "#app/config/schema.ts";
+import type { ConfigSchema } from "#app/types/config/ConfigSchema.ts";
+import type { SelectField } from "#app/types/config/SelectField.ts";
+import type { SelectOption } from "#app/types/config/SelectOption.ts";
+import type { TextField } from "#app/types/config/TextField.ts";
 import { generalSection, orphanedItemSection, scanTriggerSection } from "#app/config/schemas/common.ts";
 import { findChild, findElement } from "#app/config/xml.ts";
 

@@ -1,0 +1,291 @@
+.console-toolbar {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 1rem;
+  font-size: 0.85rem;
+  margin-bottom: 0.25rem;
+}
+
+.console-toolbar a,
+.console-action {
+  color: var(--color-link);
+  text-decoration: none;
+  background: none;
+  border: none;
+  padding: 0;
+  font: inherit;
+  cursor: pointer;
+}
+
+.console-toolbar a:hover,
+button.console-action:hover {
+  text-decoration: underline;
+}
+
+label.console-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.console-status.streaming {
+  color: var(--color-link);
+}
+
+.console-frame {
+  position: relative;
+}
+
+.console-jump {
+  position: absolute;
+  top: 0.5rem;
+  right: calc(0.5rem + var(--scrollbar-width, 0px));
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.console-jump button,
+.console-jump a {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+  box-sizing: border-box;
+}
+
+.console-jump button {
+  width: 1.9rem;
+  height: 1.9rem;
+  padding: 0;
+  border: 1px solid #888;
+  border-radius: 4px;
+  background: #4a4a4a;
+  color: #fff;
+  font-size: 1.05rem;
+  font-weight: bold;
+  line-height: 1;
+  cursor: pointer;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.6);
+}
+
+.console-jump a {
+  width: 1.9rem;
+  height: 1.9rem;
+  border: 1px solid #888;
+  border-radius: 4px;
+  background: #4a4a4a;
+  color: #fff;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.6);
+}
+
+.console-jump button:hover,
+.console-jump a:hover {
+  background: #666;
+  border-color: #bbb;
+}
+
+/* Search bar over the full width of the log frame */
+.log-search {
+  position: absolute;
+  top: 0.5rem;
+  left: 0.5rem;
+  /* Leaves the button rail (search/export/arrows) free: clicking search again closes */
+  right: calc(0.5rem + var(--scrollbar-width, 0px) + 1.9rem + 0.35rem);
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.35rem 0.5rem;
+  border: 1px solid #888;
+  border-radius: 4px;
+  background: #2d2d2d;
+  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.6);
+}
+
+.log-search input {
+  flex: 1;
+  min-width: 0;
+  height: 1.9rem;
+  padding: 0 0.5rem;
+  border: 1px solid #666;
+  border-radius: 4px;
+  background: #1e1e1e;
+  color: #fff;
+  font: inherit;
+  font-size: 0.9rem;
+}
+
+.log-search-count {
+  color: #bbb;
+  font-size: 0.85rem;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.log-search button {
+  width: 1.9rem;
+  height: 1.9rem;
+  flex: 0 0 auto;
+  padding: 0;
+  border: 1px solid #666;
+  border-radius: 4px;
+  background: #4a4a4a;
+  color: #fff;
+  font-size: 0.95rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.log-search button:hover:not(:disabled) {
+  background: #666;
+}
+
+.log-search button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.console-log mark {
+  background: #8a6d00;
+  color: #fff;
+  border-radius: 2px;
+}
+
+.console-log mark.current {
+  background: #e8a33d;
+  color: #1e1e1e;
+}
+
+.console-log {
+  --indent: 1.25rem;
+  margin: 0;
+  max-height: 400px;
+  /* Scrollbar always shown: expanding and collapsing doesn't change the width of the content */
+  overflow-x: auto;
+  overflow-y: scroll;
+  /* Room for the jump buttons on the right, kept when they are hidden so the content doesn't shift */
+  padding: 0.5rem 3rem 0.5rem 0.75rem;
+  background: #1e1e1e;
+  color: #ddd;
+  border-radius: 4px;
+  font-family: monospace, monospace;
+  font-size: 0.85rem;
+  line-height: 1.4;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+
+.log-segment,
+.log-header,
+.log-more {
+  /* Indentation with a vertical guide line per level */
+  padding-left: calc(var(--depth) * var(--indent));
+  background-image: repeating-linear-gradient(
+    to right,
+    rgba(255, 255, 255, 0.12) 0 1px,
+    transparent 1px var(--indent)
+  );
+  background-size: calc(var(--depth) * var(--indent)) 100%;
+  background-position: 0.3rem 0;
+  background-repeat: no-repeat;
+}
+
+.log-segment.command {
+  color: #8ab4f8;
+}
+
+.log-segment.error {
+  color: #f48771;
+}
+
+.log-more {
+  display: block;
+  width: 100%;
+  margin: 0;
+  border: none;
+  padding-top: 0;
+  padding-bottom: 0;
+  font: inherit;
+  text-align: left;
+  color: #8ab4f8;
+  background-color: transparent;
+  cursor: pointer;
+}
+
+.log-more:hover {
+  text-decoration: underline;
+}
+
+.log-message {
+  color: #888;
+  font-style: italic;
+}
+
+.log-header {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  width: 100%;
+  margin: 0;
+  border: none;
+  color: #fff;
+  font: inherit;
+  font-weight: bold;
+  text-align: left;
+  cursor: pointer;
+  background-color: transparent;
+}
+
+.log-header:hover:not(:disabled) {
+  background-color: rgba(255, 255, 255, 0.06);
+}
+
+.log-header:disabled {
+  cursor: default;
+}
+
+.log-header.error .log-title {
+  color: #f48771;
+}
+
+.log-header.skipped,
+.log-header.empty {
+  color: #888;
+  font-weight: normal;
+}
+
+.log-chevron {
+  display: inline-block;
+  width: 0.75rem;
+  color: #888;
+}
+
+.log-kind {
+  font-weight: normal;
+  font-size: 0.75rem;
+  color: #888;
+}
+
+.log-note {
+  font-weight: normal;
+  color: #888;
+}
+
+.log-duration {
+  margin-left: auto;
+  padding-right: 0.25rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.log-note.running {
+  color: var(--color-link);
+}
+
+.console-error {
+  color: var(--color-error);
+  text-align: center;
+  padding: 0.5rem 0;
+}

@@ -1,18 +1,8 @@
-import type { JenkinsItem } from "#app/api/JenkinsApi.ts";
+import type { JenkinsItem } from "#app/types/api/JenkinsItem.ts";
 import { childrenOf, expandPathTo, expandedItems } from "#app/composables/useItemTree.ts";
 import { decodeName } from "#app/utils/itemNames.ts";
-import { computed, inject, provide, ref, watch, type ComputedRef, type InjectionKey, type Ref } from "vue";
-
-export interface NavigationFilter {
-	query: Ref<string>;
-	isActive: ComputedRef<boolean>;
-	/** Search terms (lower case) for highlighting */
-	terms: ComputedRef<string[]>;
-	/** Item is shown: it matches, has a matching descendant or a matching ancestor */
-	isVisible: (item: JenkinsItem) => boolean;
-	/** Number of items matching the query themselves */
-	matchCount: ComputedRef<number>;
-}
+import { computed, inject, provide, ref, watch, type InjectionKey, type Ref } from "vue";
+import type { NavigationFilter } from "#app/types/composables/NavigationFilter.ts";
 
 const navigationFilterKey: InjectionKey<NavigationFilter> = Symbol("navigationFilter");
 

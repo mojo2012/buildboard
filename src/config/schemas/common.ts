@@ -1,15 +1,10 @@
 /**
  * Config sections shared by several item types (folders, multibranch projects, organization folders, ...).
  */
-import {
-	checkboxField,
-	ifPresent,
-	numberField,
-	textField,
-	type ConfigSection,
-	type SelectField,
-	type SelectOption,
-} from "#app/config/schema.ts";
+import { checkboxField, ifPresent, numberField, textField } from "#app/config/schema.ts";
+import type { ConfigSection } from "#app/types/config/ConfigSection.ts";
+import type { SelectField } from "#app/types/config/SelectField.ts";
+import type { SelectOption } from "#app/types/config/SelectOption.ts";
 import { ensureElement, findElement, getText, removeElement, setText } from "#app/config/xml.ts";
 
 export function generalSection(options: { withDisabled?: boolean } = {}): ConfigSection {

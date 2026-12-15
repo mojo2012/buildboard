@@ -1,4 +1,4 @@
-import type { JenkinsBranding } from "#app/api/JenkinsApi.ts";
+import type { JenkinsBranding } from "#app/types/api/JenkinsBranding.ts";
 import { useJenkinsApi } from "#app/composables/useJenkinsApi.ts";
 import { useStandaloneAuth } from "#app/composables/useStandaloneAuth.ts";
 import { IS_STANDALONE, publicUrl } from "#app/config/runtime.ts";

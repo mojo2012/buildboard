@@ -1,16 +1,14 @@
-import type { JenkinsJob, JenkinsParameterDefinition, JenkinsParameterValues } from "#app/api/JenkinsApi.ts";
-import { defaultParameterValues } from "#app/components/params/ParameterForm.vue";
+import type { JenkinsJob } from "#app/types/api/JenkinsJob.ts";
+import type { JenkinsParameterDefinition } from "#app/types/api/JenkinsParameterDefinition.ts";
+import type { JenkinsParameterValues } from "#app/types/api/JenkinsParameterValues.ts";
+import { defaultParameterValues } from "#app/components/params/ParameterForm.ts";
 import { notifyActivityChanged } from "#app/composables/useActivitySignal.ts";
-import { useChangeCheck, type ChangeCheckOutcome } from "#app/composables/useChangeCheck.ts";
+import { useChangeCheck } from "#app/composables/useChangeCheck.ts";
+import type { ChangeCheckOutcome } from "#app/types/composables/ChangeCheckOutcome.ts";
 import { useJenkinsApi } from "#app/composables/useJenkinsApi.ts";
 import { errorMessage } from "#app/utils/errors.ts";
 import { computed, ref, watch, type Ref } from "vue";
-
-/** Message shown under the branch toolbar */
-export interface BranchToolbarMessage {
-	type: "success" | "error";
-	text: string;
-}
+import type { BranchToolbarMessage } from "#app/types/composables/BranchToolbarMessage.ts";
 
 interface UseBranchToolbarOptions {
 	/** The job of the branch view; null until it is loaded */

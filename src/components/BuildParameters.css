@@ -1,0 +1,62 @@
+h4 {
+  margin: 0 0 0.6rem;
+  font-size: 1rem;
+}
+
+.pending-input {
+  border: 1px solid #ffe082;
+  background: #fffbea;
+  border-radius: 6px;
+  padding: 0.75rem 1rem;
+  margin-bottom: 1rem;
+}
+
+.input-actions a.btn {
+  text-decoration: none;
+}
+
+.input-actions {
+  display: flex;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+
+.params-section {
+  margin-bottom: 1rem;
+}
+
+.params-list {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  column-gap: 1.5rem;
+  row-gap: 0.3rem;
+  margin: 0;
+}
+
+.params-list dt {
+  font-family: monospace, monospace;
+  font-size: 0.9rem;
+  color: #444;
+}
+
+.params-list dd {
+  margin: 0;
+  white-space: pre-wrap;
+}
+
+.input-description {
+  margin: 0;
+  white-space: pre-wrap;
+}
+
+.params-muted {
+  color: #777;
+  margin: 0;
+}
+
+.params-error {
+  color: var(--color-error);
+  text-align: center;
+  padding-bottom: 0.5rem;
+}
+

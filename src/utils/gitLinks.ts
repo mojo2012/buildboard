@@ -1,3 +1,5 @@
+import type { GitRepositoryLinks } from "#app/types/utils/GitRepositoryLinks.ts";
+
 /**
  * Git repository URLs: parsing clone URLs (SSH or HTTPS), converting between them and
  * linking into the web UI of the hosting service.
@@ -94,13 +96,6 @@ export function toSshUrl(url: string): string | null {
 	if (!/^https?:\/\//.test(url.trim())) return null;
 	const repo = knownRepository(url);
 	return repo ? `git@${repo.host.ssh}:${repo.path}.git` : null;
-}
-
-export interface GitRepositoryLinks {
-	/** Web page of the repository */
-	url: string;
-	commitUrl: (sha: string) => string;
-	branchUrl: (branch: string) => string;
 }
 
 /** Web links for a remote URL; null for unknown hosts (no guessing of URLs) */

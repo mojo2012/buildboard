@@ -1,66 +1,3 @@
-<script setup lang="ts">
-import type { JenkinsItem } from '#app/api/JenkinsApi.ts';
-import { pageKind } from '#app/api/itemTypes.ts';
-import BranchStatusIcon from '#app/components/BranchStatusIcon.vue';
-import TreeRow from '#app/components/TreeRow.vue';
-import { childrenOf, expandedItems, hasChildren } from '#app/composables/useItemTree.ts';
-import { hasContextMenu, openItemContextMenu } from '#app/composables/useItemContextMenu.ts';
-import { isFavorite, toggleFavorite } from '#app/composables/useFavorites.ts';
-import { acceptsNewItems, openNewItemDialogIn } from '#app/composables/useNewItemDialog.ts';
-import { highlightParts, useNavigationFilter } from '#app/composables/useNavigationFilter.ts';
-import { publicUrl } from '#app/config/runtime.ts';
-import { itemRoute, routeFullName } from '#app/routing/itemRoutes.ts';
-import { computed } from 'vue';
-import { useRoute, useRouter } from 'vue-router';
-
-/** One level of the navigation tree; renders itself recursively for expanded items */
-const props = defineProps<{
-  items: JenkinsItem[];
-}>();
-
-const router = useRouter();
-const route = useRoute();
-
-// Filter from the sidebar (provided by App.vue); hides items outside the matching paths
-const filter = useNavigationFilter();
-const visibleItems = computed(() => filter ? props.items.filter(item => filter.isVisible(item)) : props.items);
-
-const anySiblingHasChildren = computed(() => visibleItems.value.some(hasChildren));
-
-/** Resolved once per route change, not per item and render */
-const selectedFullName = computed(() => routeFullName(route));
-
-function labelParts(item: JenkinsItem) {
-  return highlightParts(item.displayName, filter?.terms.value ?? []);
-}
-
-const isExpanded = (item: JenkinsItem) => expandedItems.has(item.fullName);
-const isSelected = (item: JenkinsItem) => item.fullName === selectedFullName.value;
-
-function toggle(item: JenkinsItem) {
-  if (isExpanded(item)) expandedItems.delete(item.fullName);
-  else expandedItems.add(item.fullName);
-}
-
-/** Right-click: the app's menu for items that have one (folders), otherwise the browser's */
-function onContextMenu(item: JenkinsItem, event: MouseEvent) {
-  if (!hasContextMenu(item)) return;
-  event.preventDefault();
-  openItemContextMenu(item, event);
-}
-
-function onLabelClick(item: JenkinsItem) {
-  // Clicking an item that isn't shown yet opens its page and expands it (never collapses);
-  // clicking it again, or an item without a page (folder), toggles it
-  if (!isSelected(item) && pageKind(item.type)) {
-    router.push(itemRoute(item.fullName));
-    expandedItems.add(item.fullName);
-  } else {
-    toggle(item);
-  }
-}
-</script>
-
 <template>
   <ul class="tree-view-list" :class="{ 'leaves-only': !anySiblingHasChildren }">
     <li v-for="item in visibleItems" :key="item.url ?? item.name" class="tree-view-item">
@@ -96,10 +33,6 @@ function onLabelClick(item: JenkinsItem) {
   </ul>
 </template>
 
-<style scoped>
-mark {
-  background: var(--primary-color-light);
-  color: inherit;
-  border-radius: 2px;
-}
-</style>
+<script lang="ts" src="./Navigation.ts"></script>
+
+<style scoped src="./Navigation.css"></style>

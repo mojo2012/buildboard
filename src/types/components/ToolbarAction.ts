@@ -1,3 +1,5 @@
+import type { ToolbarIcon } from "#app/types/components/ToolbarIcon.ts";
+
 /** A button (or link to Jenkins) of a Toolbar */
 export interface ToolbarAction {
 	id: string;
@@ -16,5 +18,3 @@ export interface ToolbarAction {
 	/** At the right end of the toolbar (e.g. links to Jenkins) */
 	end?: boolean;
 }
-
-export type ToolbarIcon = "play" | "refresh" | "external";

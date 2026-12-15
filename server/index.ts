@@ -15,10 +15,12 @@
 import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { createReadStream } from "node:fs";
 import { stat } from "node:fs/promises";
-import { createServer as createHttpServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
+import { createServer as createHttpServer, type IncomingMessage, type ServerResponse } from "node:http";
 import type { ViteDevServer } from "vite";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import type { StandaloneServer } from "./types/StandaloneServer.ts";
+import type { StandaloneServerOptions } from "./types/StandaloneServerOptions.ts";
 
 const SESSION_COOKIE = "buildboard_session";
 const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
@@ -66,25 +68,7 @@ interface Session {
 	expiresAt: number;
 }
 
-export interface StandaloneServerOptions {
-	env?: NodeJS.ProcessEnv;
-	staticDir?: string;
-	quiet?: boolean;
-	/**
-	 * Where sessions live: "memory" (default, one long-running process) or
-	 * "cookie" (encrypted into the session cookie; for serverless hosting
-	 * where requests may hit different processes). Cookie sessions need
-	 * BUILDBOARD_SESSION_SECRET and cannot be revoked server-side on logout.
-	 */
-	sessionStore?: "memory" | "cookie";
-	/** Injectable for tests */
-	fetch?: typeof fetch;
-}
-
-export type StandaloneServer = Server & {
-	/** Dev mode: serve the frontend from source through Vite on this server */
-	attachVite: () => Promise<ViteDevServer>;
-};
+;
 
 export function createStandaloneServer(options: StandaloneServerOptions = {}): StandaloneServer {
 	const env = options.env ?? process.env;

@@ -1,16 +1,13 @@
-import type { JenkinsBranchSummary, JenkinsItemBase, JenkinsScanStatus } from "#app/api/JenkinsApi.ts";
+import type { JenkinsBranchSummary } from "#app/types/api/JenkinsBranchSummary.ts";
+import type { JenkinsItemBase } from "#app/types/api/JenkinsItemBase.ts";
+import type { JenkinsScanStatus } from "#app/types/api/JenkinsScanStatus.ts";
 import { watchJobActivity } from "#app/composables/useActivity.ts";
 import { notifyActivityChanged } from "#app/composables/useActivitySignal.ts";
 import { useJenkinsApi } from "#app/composables/useJenkinsApi.ts";
 import { usePolling } from "#app/composables/usePolling.ts";
 import { errorMessage } from "#app/utils/errors.ts";
 import { computed, ref, watch, type Ref } from "vue";
-
-/** Message shown under the project overview toolbar */
-export interface ProjectOverviewMessage {
-	type: "success" | "error";
-	text: string;
-}
+import type { ProjectOverviewMessage } from "#app/types/composables/ProjectOverviewMessage.ts";
 
 const SCAN_POLL_MS = 3000;
 const BUILD_POLL_MS = 5000;

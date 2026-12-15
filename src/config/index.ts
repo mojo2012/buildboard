@@ -1,5 +1,5 @@
-import type { JenkinsItemType } from "#app/api/JenkinsApi.ts";
-import type { ConfigSchema } from "#app/config/schema.ts";
+import type { JenkinsItemType } from "#app/types/api/JenkinsItemType.ts";
+import type { ConfigSchema } from "#app/types/config/ConfigSchema.ts";
 import { multibranchSchema } from "#app/config/schemas/multibranch.ts";
 
 /**

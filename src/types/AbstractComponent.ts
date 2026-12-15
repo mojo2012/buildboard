@@ -41,7 +41,7 @@ export abstract class AbstractComponent extends Vue {
 		// default implementation
 	}
 
-	protected get props(): any {
+	protected get props(): Record<string, unknown> {
 		return this.$props
 	}
 

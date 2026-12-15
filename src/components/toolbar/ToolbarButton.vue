@@ -1,13 +1,3 @@
-<script setup lang="ts">
-import ToolbarIconSvg from '#app/components/toolbar/ToolbarIconSvg.vue';
-import type { ToolbarAction } from '#app/components/toolbar/types.ts';
-
-/** One action of a Toolbar as button (or as link styled as button, for href) */
-defineProps<{
-  action: ToolbarAction;
-}>();
-</script>
-
 <template>
   <a v-if="action.href" class="btn toolbar-link" :href="action.href" target="_blank" rel="noopener" :title="action.title">
     <ToolbarIconSvg v-if="action.icon && action.icon !== 'external'" :icon="action.icon" :spinning="action.busy" />
@@ -21,14 +11,6 @@ defineProps<{
   </button>
 </template>
 
-<style scoped>
-/* Like the other buttons, not like a link */
-.toolbar-link {
-  color: inherit;
-  font-weight: normal;
-}
+<script lang="ts" src="./ToolbarButton.ts"></script>
 
-.toolbar-link:hover {
-  text-decoration: none;
-}
-</style>
+<style scoped src="./ToolbarButton.css"></style>

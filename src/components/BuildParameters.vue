@@ -1,53 +1,3 @@
-<script setup lang="ts">
-import type { JenkinsParameterValues, JenkinsPendingInput } from '#app/api/JenkinsApi.ts';
-import ParameterForm from '#app/components/params/ParameterForm.vue';
-import type { BuildParameterValue } from '#app/composables/useBuildParameters.ts';
-import { onMounted, onUnmounted } from 'vue';
-
-/**
- * Parameters of a build: pending input steps (editable while the build waits for input)
- * and the values the build was started with (read-only).
- * Generic: the owning view loads the state (useBuildParameters) and passes it in;
- * shown/hidden tell it to start/stop loading and polling, editing, submitting
- * and aborting an input are events.
- */
-defineProps<{
-  /** Jenkins page where a pending input can be answered, if it can't be shown here */
-  jenkinsInputUrl: string;
-  error: string | null;
-  isLoaded: boolean;
-  pendingInputs: JenkinsPendingInput[];
-  inputValues: Record<string, JenkinsParameterValues>;
-  busyInputId: string | null;
-  showInputFallback: boolean;
-  buildParameters: BuildParameterValue[];
-  usedInputSteps: boolean;
-  description: string | null;
-}>();
-
-const emit = defineEmits<{
-  shown: [];
-  hidden: [];
-  updateInputValues: [inputId: string, values: JenkinsParameterValues];
-  submitInput: [input: JenkinsPendingInput];
-  abortInput: [input: JenkinsPendingInput];
-}>();
-
-onMounted(() => emit('shown'));
-onUnmounted(() => emit('hidden'));
-
-function confirmAbort(input: JenkinsPendingInput) {
-  if (window.confirm('Abort this input? This aborts the build.')) emit('abortInput', input);
-}
-
-function formatValue(param: BuildParameterValue): string {
-  if (param._class.includes('Password')) return '••••••';
-  if (typeof param.value === 'boolean') return param.value ? 'Yes' : 'No';
-  if (param.value === undefined || param.value === null || param.value === '') return '—';
-  return String(param.value);
-}
-</script>
-
 <template>
   <div class="build-parameters">
     <div v-if="error" class="params-error">{{ error }}</div>
@@ -60,11 +10,11 @@ function formatValue(param: BuildParameterValue): string {
         <ParameterForm
           v-if="input.parameters.length"
           :model-value="inputValues[input.id] ?? {}"
-          @update:model-value="emit('updateInputValues', input.id, $event)"
+          @update:model-value="updateInputValues(input.id, $event)"
           :parameters="input.parameters"
           :disabled="busyInputId === input.id" />
         <div class="input-actions">
-          <button type="button" class="btn btn-primary" :disabled="busyInputId !== null" @click="emit('submitInput', input)">
+          <button type="button" class="btn btn-primary" :disabled="busyInputId !== null" @click="submitInput(input)">
             {{ input.proceedText }}
           </button>
           <button type="button" class="btn" :disabled="busyInputId !== null" @click="confirmAbort(input)">Abort</button>
@@ -112,67 +62,6 @@ function formatValue(param: BuildParameterValue): string {
   </div>
 </template>
 
-<style scoped>
-h4 {
-  margin: 0 0 0.6rem;
-  font-size: 1rem;
-}
+<script lang="ts" src="./BuildParameters.ts"></script>
 
-.pending-input {
-  border: 1px solid #ffe082;
-  background: #fffbea;
-  border-radius: 6px;
-  padding: 0.75rem 1rem;
-  margin-bottom: 1rem;
-}
-
-.input-actions a.btn {
-  text-decoration: none;
-}
-
-.input-actions {
-  display: flex;
-  gap: 0.5rem;
-  margin-top: 0.75rem;
-}
-
-.params-section {
-  margin-bottom: 1rem;
-}
-
-.params-list {
-  display: grid;
-  grid-template-columns: max-content 1fr;
-  column-gap: 1.5rem;
-  row-gap: 0.3rem;
-  margin: 0;
-}
-
-.params-list dt {
-  font-family: monospace, monospace;
-  font-size: 0.9rem;
-  color: #444;
-}
-
-.params-list dd {
-  margin: 0;
-  white-space: pre-wrap;
-}
-
-.input-description {
-  margin: 0;
-  white-space: pre-wrap;
-}
-
-.params-muted {
-  color: #777;
-  margin: 0;
-}
-
-.params-error {
-  color: var(--color-error);
-  text-align: center;
-  padding-bottom: 0.5rem;
-}
-
-</style>
+<style scoped src="./BuildParameters.css"></style>

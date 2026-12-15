@@ -1,4 +1,5 @@
-import type { JenkinsBuild, JenkinsBuildDetails } from "#app/api/JenkinsApi.ts";
+import type { JenkinsBuild } from "#app/types/api/JenkinsBuild.ts";
+import type { JenkinsBuildDetails } from "#app/types/api/JenkinsBuildDetails.ts";
 import { useJenkinsApi } from "#app/composables/useJenkinsApi.ts";
 import { errorMessage } from "#app/utils/errors.ts";
 import { onScopeDispose, ref, type Ref } from "vue";

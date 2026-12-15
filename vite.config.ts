@@ -2,6 +2,15 @@ import vue from "@vitejs/plugin-vue";
 import { defineConfig, type UserConfig } from "vite";
 
 // https://vite.dev/config/
+const esbuild = {
+	tsconfigRaw: {
+		compilerOptions: {
+			experimentalDecorators: true,
+			useDefineForClassFields: false,
+		},
+	},
+};
+
 const buildInfo = {
 	define: {
 		__BUILD_VERSION__: JSON.stringify(process.env.VERSION ?? "dev"),
@@ -15,6 +24,7 @@ export default defineConfig(({ mode }): UserConfig => {
 	if (mode === "plugin") {
 		return {
 			...buildInfo,
+			esbuild,
 			plugins: [vue()],
 			// Relative asset URLs: the plugin serves the app below any path (it sets <base href>)
 			base: "./",
@@ -37,6 +47,7 @@ export default defineConfig(({ mode }): UserConfig => {
 		const backend = process.env.BUILDBOARD_STANDALONE_BACKEND ?? "http://localhost:8090";
 		return {
 			...buildInfo,
+			esbuild,
 			plugins: [vue()],
 			// No .env values in the bundle: the credentials of the dev setup must not end up in the image
 			envPrefix: "BUILDBOARD_STANDALONE_",

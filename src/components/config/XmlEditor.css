@@ -1,0 +1,31 @@
+.xml-hint {
+  margin: 0 0 0.5rem;
+  color: #666;
+  font-size: 0.9rem;
+}
+
+.xml-textarea {
+  width: 100%;
+  min-height: 60vh;
+  box-sizing: border-box;
+  font-family: monospace, monospace;
+  font-size: 0.85rem;
+  line-height: 1.4;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid #bbb;
+  border-radius: 4px;
+  resize: vertical;
+  tab-size: 2;
+}
+
+.xml-textarea.invalid {
+  border-color: var(--color-error);
+  outline-color: var(--color-error);
+}
+
+.xml-error {
+  color: var(--color-error);
+  text-align: center;
+  white-space: pre-wrap;
+  padding: 0.5rem 0;
+}

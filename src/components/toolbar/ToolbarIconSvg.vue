@@ -1,13 +1,3 @@
-<script setup lang="ts">
-import type { ToolbarIcon } from '#app/components/toolbar/types.ts';
-
-/** Icons of toolbar actions */
-defineProps<{
-  icon: ToolbarIcon;
-  spinning?: boolean;
-}>();
-</script>
-
 <template>
   <svg v-if="icon === 'play'" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M4 2.5v11l9-5.5z" fill="currentColor" /></svg>
   <svg v-else-if="icon === 'refresh'" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" :class="{ spinning }">
@@ -18,8 +8,6 @@ defineProps<{
   </svg>
 </template>
 
-<style scoped>
-.external-icon {
-  color: #888;
-}
-</style>
+<script lang="ts" src="./ToolbarIconSvg.ts"></script>
+
+<style scoped src="./ToolbarIconSvg.css"></style>

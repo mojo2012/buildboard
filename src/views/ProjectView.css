@@ -1,0 +1,34 @@
+.project-content {
+  padding: 0.5rem 0.5rem 2rem;
+  text-align: left;
+}
+
+.project-header {
+  margin-bottom: 0.5rem;
+}
+
+.project-header h2 {
+  margin: 0.25rem 0;
+}
+
+.project-description {
+  margin: 0;
+  color: #666;
+}
+
+.config-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.75rem;
+  margin-bottom: 0.5rem;
+}
+
+/* Messages of this page are centered (look: see style.css) */
+.message {
+  text-align: center;
+}
+
+.message .btn {
+  margin-left: 0.75rem;
+}

@@ -1,4 +1,4 @@
-import type { JenkinsItem } from "#app/api/JenkinsApi.ts";
+import type { JenkinsItem } from "#app/types/api/JenkinsItem.ts";
 import { reactive, readonly } from "vue";
 
 /**

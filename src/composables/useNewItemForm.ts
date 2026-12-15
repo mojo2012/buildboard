@@ -1,46 +1,23 @@
-import { HttpError } from "#app/api/HttpError.ts";
-import type { JenkinsApi, JenkinsCredential } from "#app/api/JenkinsApi.ts";
+import { HttpError } from "#app/exceptions/HttpError.ts";
+import type { JenkinsApi } from "#app/api/JenkinsApi.ts";
+import type { JenkinsCredential } from "#app/types/api/JenkinsCredential.ts";
 import { notifyActivityChanged } from "#app/composables/useActivitySignal.ts";
 import { listFolders, reloadItemTree } from "#app/composables/useItemTree.ts";
-import { useKeyedCheck, type CheckResult } from "#app/composables/useKeyedCheck.ts";
+import { useKeyedCheck } from "#app/composables/useKeyedCheck.ts";
+import type { CheckResult } from "#app/types/composables/CheckResult.ts";
 import { useRepositorySuggestions } from "#app/composables/useRepositorySuggestions.ts";
-import {
-	buildNewItemXml,
-	isRepositoryCredential,
-	isSshCredential,
-	isSshUrl,
-	missingPlugin,
-	newItemTypes,
-	repositoryMode,
-	suggestCredentials,
-	validateItemName,
-	validateRepositoryUrl,
-	type InstalledPlugins,
-	type NewItemKind,
-	type NewItemOptions,
-} from "#app/config/newItem.ts";
+import { buildNewItemXml, isRepositoryCredential, isSshCredential, isSshUrl, missingPlugin, newItemTypes, repositoryMode, suggestCredentials, validateItemName, validateRepositoryUrl } from "#app/config/newItem.ts";
+import type { InstalledPlugins } from "#app/types/config/InstalledPlugins.ts";
+import type { NewItemKind } from "#app/types/config/NewItemKind.ts";
+import type { NewItemOptions } from "#app/types/config/NewItemOptions.ts";
 import { errorMessage } from "#app/utils/errors.ts";
 import { normalizeRepositoryUrl, repositoryName, toSshUrl } from "#app/utils/gitLinks.ts";
 import { displayPath } from "#app/utils/itemNames.ts";
 import { readStored, writeStored } from "#app/utils/storage.ts";
 import { computed, ref, shallowRef, watch, type Ref } from "vue";
-
-/** Step of the new-item assistant */
-export type NewItemStep = "type" | "details" | "review";
-
-/** An item type the assistant offers, with the plugin it is missing (if any) */
-export interface NewItemTypeOption {
-	kind: NewItemKind;
-	label: string;
-	description: string;
-	missingPlugin: string | null;
-}
-
-/** An option of a dropdown in the assistant */
-export interface NewItemSelectOption {
-	value: string;
-	label: string;
-}
+import type { NewItemStep } from "#app/types/composables/NewItemStep.ts";
+import type { NewItemTypeOption } from "#app/types/composables/NewItemTypeOption.ts";
+import type { NewItemSelectOption } from "#app/types/composables/NewItemSelectOption.ts";
 
 /**
  * State and actions of the "New item" assistant: the form (type, repository,

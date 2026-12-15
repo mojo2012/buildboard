@@ -1,0 +1,19 @@
+.build-page {
+  transition: opacity 0.15s;
+  padding-inline: 0.5rem;
+}
+
+/* Keep the current page visible (dimmed) while the next one loads */
+.build-page.page-loading {
+  opacity: 0.5;
+  pointer-events: none;
+}
+
+.build-pagination {
+  padding-left: 0.5rem;
+  padding-right: 0.5rem;
+}
+
+.action-error {
+  margin: 0.5rem;
+}

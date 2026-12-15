@@ -1,0 +1,437 @@
+/* ----- Dialog ----- */
+
+.new-item-dialog {
+  width: min(52rem, calc(100vw - 2rem));
+  max-height: calc(100vh - 4rem);
+  padding: 0;
+  border: none;
+  border-radius: 8px;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.25);
+  color: #222;
+  background: white;
+  text-align: left;
+}
+
+/* Header stays visible, the body scrolls */
+.new-item-dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+.new-item-dialog::backdrop {
+  background: rgba(0, 0, 0, 0.35);
+}
+
+.dialog-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.75rem 1rem 0.75rem 1.5rem;
+  border-bottom: 1px solid var(--color-grey-light);
+}
+
+.dialog-header h2 {
+  margin: 0;
+  font-size: 1.25rem;
+}
+
+.close-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: #555;
+}
+
+.close-button:hover:not(:disabled) {
+  background: rgba(0, 0, 0, 0.08);
+}
+
+.close-button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.dialog-body {
+  overflow-y: auto;
+  padding: 1.25rem 1.5rem 1.5rem;
+}
+
+h3 {
+  margin: 1.25rem 0 0.75rem;
+  font-size: 1.05rem;
+  border-bottom: 1px solid #ddd;
+  padding-bottom: 0.25rem;
+}
+
+/* ----- Stepper ----- */
+
+.stepper {
+  display: flex;
+  gap: 0.25rem;
+  list-style: none;
+  /* The buttons' padding (for the hover background) is pulled back, so the first circle lines up with the heading */
+  margin: 0 0 1.5rem -0.4rem;
+  padding: 0;
+}
+
+.stepper li {
+  display: flex;
+  align-items: center;
+}
+
+.stepper li + li::before {
+  content: "";
+  width: 2.5rem;
+  height: 1px;
+  margin-right: 0.25rem;
+  background: #ccc;
+}
+
+.stepper button {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.2rem 0.4rem;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  font: inherit;
+  color: #888;
+  cursor: pointer;
+}
+
+.stepper button:disabled {
+  cursor: default;
+}
+
+.stepper li.done button:hover {
+  background: rgba(0, 0, 0, 0.06);
+}
+
+.step-number {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.625rem;
+  height: 1.625rem;
+  border-radius: 50%;
+  border: 1px solid #bbb;
+  box-sizing: border-box;
+  font-size: 0.85rem;
+  /* Optically centered digits: no extra line spacing, equal-width figures ("1" isn't shifted right) */
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.stepper li.active button {
+  color: #222;
+  font-weight: 600;
+}
+
+.stepper li.active .step-number {
+  background: var(--primary-color);
+  border-color: var(--primary-border-color);
+  color: var(--primary-text-color);
+}
+
+.stepper li.done button {
+  color: #444;
+}
+
+.stepper li.done .step-number {
+  background: #222;
+  border-color: #222;
+  color: white;
+}
+
+/* Mobile: the stepper fits the dialog width; only the active step keeps its label */
+@media (max-width: 880px) {
+  .stepper {
+    margin-left: 0;
+  }
+
+  .stepper li {
+    min-width: 0;
+  }
+
+  .stepper li + li {
+    flex: 1;
+  }
+
+  .stepper li + li::before {
+    flex: 1;
+    width: auto;
+    min-width: 0.75rem;
+  }
+
+  .stepper button {
+    padding: 0.2rem;
+    white-space: nowrap;
+  }
+
+  .stepper li:not(.active) .step-label {
+    display: none;
+  }
+
+  .dialog-body {
+    padding: 1rem;
+  }
+
+  .type-list {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ----- Type cards ----- */
+
+.type-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr));
+  gap: 0.75rem;
+}
+
+.type-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.9rem;
+  padding: 0.9rem 1rem;
+  border: 1px solid #ccc;
+  border-radius: 6px;
+  background: white;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.type-card:hover {
+  border-color: #999;
+  background: var(--primary-background-color);
+}
+
+.type-card:disabled {
+  cursor: default;
+  opacity: 0.6;
+  background: white;
+  border-color: #ccc;
+}
+
+.type-missing {
+  color: var(--color-error);
+}
+
+.type-card.selected {
+  border-color: var(--primary-border-color);
+  box-shadow: 0 0 0 1px var(--primary-border-color);
+}
+
+.type-icon {
+  flex: 0 0 auto;
+  color: #333;
+  margin-top: 0.1rem;
+}
+
+.type-text {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.type-text small {
+  color: #666;
+  line-height: 1.35;
+}
+
+/* ----- Details form ----- */
+
+.step-intro {
+  margin: 0;
+  color: #666;
+}
+
+.field {
+  display: grid;
+  grid-template-columns: 11rem minmax(0, 1fr);
+  column-gap: 1rem;
+  align-items: start;
+  margin-bottom: 0.75rem;
+}
+
+.field > label:not(.checkbox-label) {
+  font-weight: 500;
+  color: #333;
+  /* Vertically centered with the first line of the control */
+  line-height: var(--control-height);
+}
+
+.field > div {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.optional {
+  font-weight: normal;
+  color: #888;
+}
+
+/* Look of the controls: see style.css */
+input[type="text"],
+select,
+textarea {
+  width: 100%;
+}
+
+input.short {
+  max-width: 16rem;
+}
+
+.input-with-button {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.input-with-button > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+
+.input-with-button .btn {
+  white-space: nowrap;
+  height: var(--control-height);
+  padding-top: 0;
+  padding-bottom: 0;
+}
+
+.checkbox-label {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  cursor: pointer;
+}
+
+.checkbox-label input {
+  margin-top: 0.25rem;
+}
+
+.field-help,
+.muted {
+  color: #777;
+}
+
+.field-error {
+  color: var(--color-error);
+}
+
+.field-ok {
+  color: #2e7d32;
+}
+
+.pre {
+  white-space: pre-wrap;
+}
+
+.link-button {
+  padding: 0;
+  border: none;
+  background: none;
+  font: inherit;
+  color: var(--color-link);
+  cursor: pointer;
+  word-break: break-all;
+  text-align: left;
+}
+
+.link-button:hover {
+  text-decoration: underline;
+}
+
+/* ----- Review ----- */
+
+.summary {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  column-gap: 1.5rem;
+  row-gap: 0.4rem;
+  margin: 0 0 1rem;
+}
+
+.summary dt {
+  color: #666;
+}
+
+.summary dd {
+  margin: 0;
+  word-break: break-word;
+}
+
+.scan-option {
+  margin: 1rem 0;
+}
+
+.scan-option small {
+  display: block;
+  color: #777;
+}
+
+.xml-preview {
+  margin: 1rem 0;
+}
+
+.xml-preview summary {
+  cursor: pointer;
+  color: #555;
+}
+
+.xml-preview pre {
+  max-height: 20rem;
+  overflow: auto;
+  padding: 0.75rem;
+  background: #f6f6f6;
+  border: 1px solid #e3e3e3;
+  border-radius: 4px;
+  font-size: 0.8rem;
+}
+
+.message pre {
+  white-space: pre-wrap;
+  font-size: 0.8rem;
+  margin: 0.5rem 0 0;
+}
+
+/* ----- Actions ----- */
+
+.wizard-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-top: 1.5rem;
+}
+
+.wizard-actions .btn-primary {
+  margin-left: auto;
+}
+
+.actions-hint {
+  margin-left: auto;
+  color: #888;
+  font-size: 0.9rem;
+}
+
+.actions-hint + .btn-primary {
+  margin-left: 0;
+}
+
+/* Mobile: label above the control instead of beside it */
+@media (max-width: 880px) {
+  .field {
+    grid-template-columns: 1fr;
+    row-gap: 0.25rem;
+  }
+}

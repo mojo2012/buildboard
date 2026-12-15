@@ -1,6 +1,8 @@
-import type { JenkinsBuild } from "#app/api/JenkinsApi.ts";
+import type { JenkinsBuild } from "#app/types/api/JenkinsBuild.ts";
 import { useJenkinsApi } from "#app/composables/useJenkinsApi.ts";
-import { isPipelineBuild, isStopAction, type BuildAction, type PendingBuildAction } from "#app/utils/builds.ts";
+import { isPipelineBuild, isStopAction } from "#app/utils/builds.ts";
+import type { BuildAction } from "#app/types/utils/BuildAction.ts";
+import type { PendingBuildAction } from "#app/types/utils/PendingBuildAction.ts";
 import { errorMessage } from "#app/utils/errors.ts";
 import { onScopeDispose, reactive, ref } from "vue";
 

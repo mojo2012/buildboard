@@ -14,6 +14,8 @@
 
     /* Linting */
     "strict": true,
+    "experimentalDecorators": true,
+    "useDefineForClassFields": false,
     "noImplicitAny": false,
     "noUnusedLocals": true,
     "noUnusedParameters": true,

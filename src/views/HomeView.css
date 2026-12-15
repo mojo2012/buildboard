@@ -1,0 +1,22 @@
+.home-content {
+  padding: 0.5rem 0.5rem 2rem;
+  text-align: left;
+}
+
+h2 {
+  margin: 0.25rem 0;
+}
+
+.subtitle {
+  margin: 0 0 0.5rem;
+}
+
+.message {
+  margin: 0.5rem;
+}
+
+.show-more {
+  display: flex;
+  justify-content: center;
+  padding: 1rem 0;
+}

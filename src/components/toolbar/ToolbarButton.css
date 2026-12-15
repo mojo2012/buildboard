@@ -1,0 +1,9 @@
+/* Like the other buttons, not like a link */
+.toolbar-link {
+  color: inherit;
+  font-weight: normal;
+}
+
+.toolbar-link:hover {
+  text-decoration: none;
+}

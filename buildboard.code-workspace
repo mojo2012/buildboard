@@ -11,5 +11,12 @@
 		"java.configuration.updateBuildConfiguration": "interactive",
 		"java.autobuild.enabled": false,
 		"java.compile.nullAnalysis.mode": "disabled",
+		"explorer.fileNesting.patterns": {
+			"*.vue": "${basename}.ts, ${basename}.css, ${basename}.scss",
+			"*.ts": "${basename}.html, ${basename}.tsx, ${basename}.css, ${basename}.scss, ${basename}.spec.ts, ${basename}.integration.test.ts, ${basename}.unit.test.ts, ${basename}.test.ts",
+			"*.js": "${basename}.html, ${basename}.jsx, ${basename}.css, ${basename}.scss, ${basename}.spec.js, ${basename}.integration.test.js, ${basename}.unit.test.js, ${basename}.js.map",
+			"*.tsx": "",
+			"*.jsx": ""
+		},
 	}
 }

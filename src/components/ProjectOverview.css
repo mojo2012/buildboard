@@ -1,0 +1,198 @@
+.project-overview {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+
+
+
+
+
+.overview-toolbar {
+  padding-bottom: 0.75rem;
+  border-bottom: 1px solid #ddd;
+}
+
+.toolbar-message {
+  padding: 0.4rem 0;
+  font-size: 0.9rem;
+}
+
+.branch-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.branch-header,
+.branch-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 9em 6em 7em 7em 4.5em;
+  column-gap: 1rem;
+  align-items: center;
+  padding: 0.5rem;
+  border-bottom: 1px solid #ddd;
+}
+
+.branch-header {
+  font-weight: 600;
+  color: #333;
+}
+
+.branch-row {
+  cursor: pointer;
+}
+
+.branch-row:hover {
+  background: var(--primary-background-color-light);
+}
+
+.branch-row.disabled {
+  color: #999;
+}
+
+/* The scan: told apart from the branches by its tinted background and the italic label */
+.scan-row {
+  background: #f6f6f6;
+  color: #555;
+}
+
+.scan-row .branch-name span {
+  font-style: italic;
+}
+
+.scan-icon {
+  flex-shrink: 0;
+  color: #777;
+}
+
+.scan-log a {
+  font-size: 0.9rem;
+}
+
+.branch-name {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.branch-name span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.build-number {
+  font-family: monospace;
+  font-weight: bold;
+}
+
+.build-number a {
+  color: var(--color-link);
+  text-decoration: none;
+}
+
+.build-number a:hover {
+  text-decoration: underline;
+}
+
+.duration {
+  font-variant-numeric: tabular-nums;
+}
+
+.col-right {
+  text-align: right;
+}
+
+.started {
+  color: #555;
+  font-size: 0.96em;
+}
+
+.action-btn {
+  background: none;
+  border: none;
+  cursor: pointer;
+  padding: 0.25rem;
+  display: inline-flex;
+  align-items: center;
+  color: #666;
+}
+
+.action-btn:hover:not(:disabled) {
+  color: #2e7d32;
+}
+
+.action-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.params-hint {
+  font-size: 0.8rem;
+  margin-left: -2px;
+}
+
+/* Narrow content: drop low-priority columns first, right to left */
+@container (max-width: 800px) {
+  .branch-header, .branch-row { grid-template-columns: minmax(0, 1fr) 9em 6em 7em 4.5em; }
+  .duration { display: none; }
+}
+@container (max-width: 650px) {
+  .branch-header, .branch-row { grid-template-columns: minmax(0, 1fr) 9em 7em 4.5em; }
+  .build-number, .scan-log { display: none; }
+}
+
+/*
+ * Mobile: stacked rows instead of wide columns (no horizontal scrolling).
+ * One line per branch: name (ellipsis), status badge, age, action.
+ */
+@media (max-width: 880px) {
+  .branch-header {
+    display: none;
+  }
+
+  /* Same column widths as the build list, so badges sit at the same x in every list */
+  .branch-row {
+    grid-template-columns: minmax(0, 1fr) auto 4.75rem 2rem;
+    grid-template-areas: "name status started actions";
+    column-gap: 0.5rem;
+    row-gap: 0.25rem;
+    padding-inline: 0.25rem;
+  }
+
+  .branch-name { grid-area: name; }
+  .branch-status { grid-area: status; display: flex; align-items: center; justify-content: flex-end; }
+  .build-number { grid-area: number; }
+  .scan-log { grid-area: number; }
+  .duration { grid-area: duration; }
+  .started { grid-area: started; }
+  .actions { grid-area: actions; display: flex; justify-content: center; }
+
+  /* No build number or duration on mobile; the age sits left of the action */
+  .build-number,
+  .duration,
+  .scan-log {
+    display: none;
+  }
+
+  .started {
+    color: #666;
+    font-size: 0.9em;
+    align-self: center;
+  }
+}
+
+.overview-error {
+  color: var(--color-error);
+  text-align: center;
+  padding: 1rem;
+}
+
+.overview-empty {
+  color: #777;
+  text-align: center;
+  padding: 1rem;
+}

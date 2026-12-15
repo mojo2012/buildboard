@@ -1,0 +1,75 @@
+.info-grid {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  column-gap: 1.5rem;
+  row-gap: 0.35rem;
+  margin: 0;
+}
+
+dt {
+  font-weight: 600;
+  color: #444;
+}
+
+dd {
+  margin: 0;
+}
+
+a {
+  color: var(--color-link);
+  text-decoration: none;
+}
+
+a:hover {
+  text-decoration: underline;
+}
+
+code {
+  font-family: monospace, monospace;
+  font-size: 0.9em;
+  background: #eee;
+  padding: 0 0.3em;
+  border-radius: 3px;
+  margin-left: 0.4em;
+}
+
+.change-list code {
+  margin-left: 0;
+  margin-right: 0.4em;
+}
+
+.change-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.change-group + .change-group {
+  margin-top: 0.5rem;
+}
+
+.change-repository {
+  font-weight: 600;
+}
+
+.branch-link {
+  margin-left: 0.4em;
+}
+
+/* Linked commit ids keep the code look, in link color */
+a code {
+  color: inherit;
+}
+
+.description {
+  margin: 0 0 0.75rem;
+}
+
+.info-error {
+  color: var(--color-error);
+  text-align: center;
+}
+
+.info-loading {
+  color: #666;
+}

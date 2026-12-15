@@ -1,4 +1,5 @@
-import type { JenkinsQueuedItem, JenkinsRunningItem } from "#app/api/JenkinsApi.ts";
+import type { JenkinsQueuedItem } from "#app/types/api/JenkinsQueuedItem.ts";
+import type { JenkinsRunningItem } from "#app/types/api/JenkinsRunningItem.ts";
 import { computed, ref, watch } from "vue";
 
 /**

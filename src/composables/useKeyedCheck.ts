@@ -1,9 +1,5 @@
 import { computed, ref, type ComputedRef } from "vue";
-
-export interface CheckResult {
-	status: "checking" | "ok" | "error";
-	message?: string;
-}
+import type { CheckResult } from "#app/types/composables/CheckResult.ts";
 
 /**
  * An asynchronous check (e.g. "is this name taken?") whose result only counts for the input

@@ -1,5 +1,7 @@
-import type { JenkinsBuild, JenkinsParameterValues, JenkinsPendingInput } from "#app/api/JenkinsApi.ts";
-import { defaultParameterValues } from "#app/components/params/ParameterForm.vue";
+import type { JenkinsBuild } from "#app/types/api/JenkinsBuild.ts";
+import type { JenkinsParameterValues } from "#app/types/api/JenkinsParameterValues.ts";
+import type { JenkinsPendingInput } from "#app/types/api/JenkinsPendingInput.ts";
+import { defaultParameterValues } from "#app/components/params/ParameterForm.ts";
 import { notifyActivityChanged } from "#app/composables/useActivitySignal.ts";
 import { useBuildDetails } from "#app/composables/useBuildDetails.ts";
 import { useJenkinsApi } from "#app/composables/useJenkinsApi.ts";
@@ -7,31 +9,10 @@ import { usePolling } from "#app/composables/usePolling.ts";
 import { isWaitingForInput } from "#app/utils/builds.ts";
 import { errorMessage } from "#app/utils/errors.ts";
 import { computed, effectScope, onScopeDispose, reactive, ref, watch, type EffectScope, type Ref } from "vue";
+import type { BuildParameterValue } from "#app/types/composables/BuildParameterValue.ts";
+import type { BuildParametersState } from "#app/types/composables/BuildParametersState.ts";
 
 const INPUT_POLL_MS = 3000;
-
-/** A value the build was started with, as shown read-only */
-export interface BuildParameterValue {
-	name: string;
-	value: unknown;
-	_class: string;
-}
-
-/** Everything the generic BuildParameters component renders for one build */
-export interface BuildParametersState {
-	error: string | null;
-	isLoaded: boolean;
-	pendingInputs: JenkinsPendingInput[];
-	inputValues: Record<string, JenkinsParameterValues>;
-	busyInputId: string | null;
-	/** Waiting for input that can only be answered in Jenkins */
-	showInputFallback: boolean;
-	/** Values the build was started with */
-	buildParameters: BuildParameterValue[];
-	/** The pipeline used an input step at some point */
-	usedInputSteps: boolean;
-	description: string | null;
-}
 
 interface Entry {
 	scope: EffectScope;

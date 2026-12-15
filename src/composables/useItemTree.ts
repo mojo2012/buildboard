@@ -1,4 +1,5 @@
-import type { JenkinsApi, JenkinsItem } from "#app/api/JenkinsApi.ts";
+import type { JenkinsApi } from "#app/api/JenkinsApi.ts";
+import type { JenkinsItem } from "#app/types/api/JenkinsItem.ts";
 import { displaySegments } from "#app/utils/itemNames.ts";
 import { computed, reactive, shallowRef } from "vue";
 

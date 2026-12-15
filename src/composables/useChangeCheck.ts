@@ -1,4 +1,5 @@
-import type { JenkinsJob, JenkinsScanStatus } from "#app/api/JenkinsApi.ts";
+import type { JenkinsJob } from "#app/types/api/JenkinsJob.ts";
+import type { JenkinsScanStatus } from "#app/types/api/JenkinsScanStatus.ts";
 import { notifyActivityChanged } from "#app/composables/useActivitySignal.ts";
 import { findItem } from "#app/composables/useItemTree.ts";
 import { useJenkinsApi } from "#app/composables/useJenkinsApi.ts";
@@ -6,14 +7,12 @@ import { usePolling } from "#app/composables/usePolling.ts";
 import { decodeName } from "#app/utils/itemNames.ts";
 import { errorMessage } from "#app/utils/errors.ts";
 import { computed, ref, type Ref } from "vue";
+import type { ChangeCheckOutcome } from "#app/types/composables/ChangeCheckOutcome.ts";
 
 const POLL_MS = 2000;
 /** After this, the check is given up (e.g. the scan waits in the queue) */
 const TIMEOUT_MS = 3 * 60_000;
 
-export type ChangeCheckOutcome =
-	| { kind: "build-scheduled" | "changed-not-built" | "unchanged" | "finished" }
-	| { kind: "failed" | "timeout"; detail?: string };
 
 /**
  * "Check for changes" for a branch of a multibranch project. Jenkins only checks a whole

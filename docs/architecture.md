@@ -1,5 +1,28 @@
 # Architecture
 
+## Typing
+
+- No `any`: everything is typed correctly. Unknown external data is
+  modelled with concrete types (or `unknown` plus narrowing), never `any`.
+
+- Interfaces, enums, classes and types that belong to a public interface
+  live in their own file named after them (e.g. enum `Categories` in
+  `Categories.ts`) under `src/types/`, grouped in subfolders by area
+  (`api/`, `composables/`, `config/`, `utils/`, `components/`). Only
+  internal helper types may stay in the file that uses them. Server types
+  stay in `server/types/` because the server build's root directory is
+  `server/`.
+
+- Errors/exceptions always live in `src/exceptions/` (e.g. `HttpError`).
+
+## Component files
+
+- In `.vue` files the order is always: template (HTML) first, then script
+  (TypeScript), then style (CSS). Views and components are class components
+  (vue-facing-decorator, extending `AbstractComponent`) with the script in a
+  separate `.ts` file and the styles in a separate `.css` file next to the
+  `.vue` file, referenced via `src`.
+
 ## Component model
 
 - A **view** is the component behind a route. It owns everything for that

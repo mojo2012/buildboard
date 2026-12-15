@@ -5,34 +5,11 @@
  * and the item can be configured further afterwards. The Git setup mirrors the existing
  * projects on the server (Git branch source / Git SCM with credentials).
  */
-import type { JenkinsCredential } from "#app/api/JenkinsApi.ts";
+import type { JenkinsCredential } from "#app/types/api/JenkinsCredential.ts";
 import { hostServiceName } from "#app/utils/gitLinks.ts";
-
-export type NewItemKind = "multibranch" | "pipeline" | "freestyle" | "folder";
-
-export interface NewItemType {
-	kind: NewItemKind;
-	label: string;
-	description: string;
-	/** Repository: required, optional or not applicable */
-	repository: "required" | "optional" | "none";
-	/** The item runs a Jenkinsfile from the repository */
-	usesScriptPath: boolean;
-	/** Builds a single branch (instead of discovering all of them) */
-	usesBranch: boolean;
-	/** Class of the item type; Jenkins offers it only if its plugin is installed */
-	itemClass: string;
-	/** Plugin that provides the item type, for the hint when it's missing */
-	plugin: string;
-	/** The config uses the Git plugin (for the repository) */
-	requiresGit: boolean;
-}
-
-/** Whether the plugins for the item types are installed; unknown values count as installed */
-export interface InstalledPlugins {
-	itemClasses?: Set<string>;
-	git: boolean;
-}
+import type { NewItemType } from "#app/types/config/NewItemType.ts";
+import type { InstalledPlugins } from "#app/types/config/InstalledPlugins.ts";
+import type { NewItemOptions } from "#app/types/config/NewItemOptions.ts";
 
 /** Why the type can't be created on this Jenkins, or null if it can */
 export function missingPlugin(type: NewItemType, installed: InstalledPlugins): string | null {
@@ -92,19 +69,6 @@ export const newItemTypes: NewItemType[] = [
 		requiresGit: false,
 	},
 ];
-
-export interface NewItemOptions {
-	kind: NewItemKind;
-	description: string;
-	repositoryUrl: string;
-	credentialsId: string;
-	/** Path of the Jenkinsfile in the repository */
-	scriptPath: string;
-	/** Branch to build, e.g. "main" (pipeline and freestyle) */
-	branch: string;
-	/** Multibranch: scan the repository for new/deleted branches once a day */
-	periodicScan: boolean;
-}
 
 /** Characters Jenkins doesn't allow in item names */
 const UNSAFE_NAME_CHARACTERS = /[?*/\\%!@#$^&|<>[\]:;]/;

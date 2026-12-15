@@ -1,0 +1,5 @@
+mark {
+  background: var(--primary-color-light);
+  color: inherit;
+  border-radius: 2px;
+}

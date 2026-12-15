@@ -1,0 +1,208 @@
+header {
+  background-color: var(--primary-color);
+  color: var(--header-text-color);
+  padding: 5px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  /* Above the layout (e.g. the sidebar resize handle), so header dropdowns overlay it */
+  z-index: 10;
+  top: 0;
+  position: absolute;
+  width: 100%;
+  height: var(--header-height);
+  max-height: var(--header-height);
+  box-sizing: border-box;
+
+}
+
+.header-left {
+  position: absolute;
+  left: 0.5rem;
+  /* Full header height, so the buttons are vertically centered */
+  top: 0;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.header-right {
+  position: absolute;
+  right: 0.5rem;
+  /* Full header height, so the buttons are vertically centered */
+  top: 0;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+/* Centered spinner while the app loads (session check, then the Jenkins item tree) */
+.app-loading {
+  box-sizing: border-box;
+  height: 100vh;
+  padding-top: var(--header-height);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Mobile: the open sidebar takes the whole page width, the content waits behind it */
+@media (max-width: 880px) {
+  .layout.sidebar-open aside {
+    width: 100% !important;
+    flex: 1 1 auto;
+  }
+  .layout.sidebar-open main,
+  .layout .resize-handle {
+    display: none;
+  }
+}
+
+.layout {
+  display: flex;
+  /* Padding, not margin: a margin would collapse through #app into <body> and push the page
+     past the viewport (a second scrollbar) */
+  box-sizing: border-box;
+  height: 100vh;
+  padding-top: var(--header-height);
+}
+
+aside {
+  flex: 0 0 auto;
+  box-sizing: border-box;
+  background-color: var(--primary-background-color-light);
+  padding: 10px;
+  overflow-y: auto;
+  /* Items scrolled into view stay clear of the sticky filter and footer */
+  scroll-padding-top: 4rem;
+  scroll-padding-bottom: 4.5rem;
+  /* Column, so the footer can sit at the bottom when the tree is short */
+  display: flex;
+  flex-direction: column;
+}
+
+aside > * {
+  flex-shrink: 0;
+}
+
+/* At the bottom: pushed down when the tree is short, sticky while it scrolls */
+.sidebar-footer .tree-view-item { margin: 0; }
+.sidebar-footer {
+  position: sticky;
+  bottom: -10px;
+  z-index: 1;
+  margin: auto -10px -10px;
+  padding: 6px 10px;
+  background-color: var(--primary-background-color-light);
+  border-top: 1px solid var(--color-grey-light);
+}
+
+
+
+
+/* Stays at the top while the tree scrolls */
+.tree-filter {
+  position: sticky;
+  top: -10px;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  margin: -10px -10px 6px;
+  padding: 10px;
+  background-color: var(--primary-background-color-light);
+  border-bottom: 1px solid var(--color-grey-light);
+}
+
+/* Centered at 27.5px from the sidebar's edge, like the tree's expand arrows
+   (10px sidebar padding + 5px list indent + half of the 25px arrow column) and the + below */
+.filter-icon {
+  position: absolute;
+  left: 20.5px;
+  color: #888;
+  pointer-events: none;
+}
+
+/* Look of the input: see style.css; room for the search icon and the clear button */
+.tree-filter input {
+  flex: 1;
+  min-width: 0;
+  font-size: 0.95rem;
+  padding: 0 1.8rem;
+}
+
+/* Own clear button instead of the browser's */
+.tree-filter input::-webkit-search-cancel-button {
+  display: none;
+}
+
+.clear-filter {
+  position: absolute;
+  right: 14px;
+  width: 1.4rem;
+  height: 1.4rem;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: #666;
+  font-size: 1.1rem;
+  line-height: 1;
+}
+
+.clear-filter:hover {
+  background: rgba(0, 0, 0, 0.08);
+}
+
+/* Lined up with the root items of the tree: icon below their icons, label below their labels */
+
+
+
+
+.favorites-empty { color: #888; font-size: 0.85rem; padding: 0.25rem 0.5rem; }
+.no-matches {
+  color: #888;
+  font-size: 0.9rem;
+  margin: 0.5rem 0.25rem;
+}
+
+/* Wide, invisible grab area around a 1px border line */
+.resize-handle {
+  flex: 0 0 7px;
+  margin-left: -3px;
+  margin-right: -3px;
+  position: relative;
+  z-index: 1;
+  cursor: col-resize;
+  touch-action: none;
+  background: linear-gradient(to right, transparent 3px, var(--color-grey-dark) 3px, var(--color-grey-dark) 4px, transparent 4px);
+}
+
+.resize-handle:hover,
+.resize-handle:focus-visible,
+.resizing .resize-handle {
+  outline: none;
+  background: linear-gradient(to right, transparent 2.5px, var(--primary-color) 2.5px, var(--primary-color) 4.5px, transparent 4.5px);
+}
+
+/* No text selection and a consistent cursor while dragging */
+.layout.resizing {
+  cursor: col-resize;
+  user-select: none;
+}
+
+main {
+  flex: 1;
+  /* Without this, wide content (lists, toolbars) widens the whole page past the
+     viewport and the page scrolls sideways, especially on mobile */
+  min-width: 0;
+  overflow-y: auto;
+  /* Lists drop low-priority columns by content width, not viewport width */
+  container-type: inline-size;
+  position: relative;
+  /* Lets views fill the full height (e.g. to center a loading spinner) */
+  display: flex;
+  flex-direction: column;
+  background: var(--background-color, #fff);
+}

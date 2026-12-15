@@ -1,51 +1,3 @@
-<script setup lang="ts">
-import { decodeName } from '#app/utils/itemNames.ts';
-import { computed } from 'vue';
-
-/**
- * Circle in the color of the last build status, with a glyph for the branch type
- * (main, develop, feature, ...). Used in the navigation tree and the branch list.
- */
-const props = defineProps<{
-  /** Jenkins job name of the branch, e.g. "feature%2FINNO-1118" */
-  name: string;
-  /** Jenkins status color, e.g. "blue", "red_anime" */
-  color?: string;
-}>();
-
-type BranchKind = 'main' | 'develop' | 'feature' | 'bugfix' | 'hotfix' | 'release' | 'experimental' | 'other';
-
-const BRANCH_PREFIXES: Array<[RegExp, BranchKind]> = [
-  [/^(main|master)$/, 'main'],
-  [/^(develop|dev)$/, 'develop'],
-  [/^(feature|feat)\//, 'feature'],
-  [/^(bugfix|fix|bug)\//, 'bugfix'],
-  [/^hotfix\//, 'hotfix'],
-  [/^release\//, 'release'],
-  [/^(experimental|experiment)\//, 'experimental'],
-];
-
-/** Branch job names are URL-encoded by Jenkins ("feature%2FINNO-1118") */
-const kind = computed<BranchKind>(() => {
-  const name = decodeName(props.name).toLowerCase();
-
-  return BRANCH_PREFIXES.find(([pattern]) => pattern.test(name))?.[1] ?? 'other';
-});
-
-/** The "_anime" suffix means a build is currently running */
-const statusClasses = computed(() => {
-  const color = props.color ?? '';
-  const status = {
-    blue: 'status-success',
-    red: 'status-failure',
-    yellow: 'status-unstable',
-    aborted: 'status-aborted',
-  }[color.replace(/_anime$/, '')] ?? 'status-unknown';
-
-  return color.endsWith('_anime') ? [status, 'status-building'] : [status];
-});
-</script>
-
 <template>
   <svg class="status-icon" :class="statusClasses" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
     <circle cx="8" cy="8" r="6.5" fill="none" stroke="currentColor" stroke-width="1.3" />
@@ -75,37 +27,6 @@ const statusClasses = computed(() => {
   </svg>
 </template>
 
-<style scoped>
-.status-icon {
-  flex-shrink: 0;
-}
+<script lang="ts" src="./BranchStatusIcon.ts"></script>
 
-/* Glyph drawn in the status color */
-.branch-glyph {
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.1;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
-.branch-glyph .fill {
-  fill: currentColor;
-  stroke: none;
-}
-
-/* Colors match the result badges */
-.status-success { color: #2e7d32; }
-.status-failure { color: var(--color-error); }
-.status-unstable { color: #f9a825; }
-.status-aborted { color: #6a1b9a; }
-.status-unknown { color: #9e9e9e; }
-
-.status-building {
-  animation: status-pulse 1.2s ease-in-out infinite;
-}
-
-@keyframes status-pulse {
-  50% { opacity: 0.3; }
-}
-</style>
+<style scoped src="./BranchStatusIcon.css"></style>
