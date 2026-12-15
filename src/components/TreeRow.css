@@ -38,29 +38,32 @@
   white-space: nowrap;
   &.item-selected { font-weight: bold; }
 }
-:slotted(img) { padding: 5px; }
-:slotted(.tree-icon) { padding: 5px; box-sizing: content-box; }
-:slotted(.item-star), :slotted(.item-remove) {
+/* Slot content styling uses :deep(), not :slotted(): with an external
+   <style src> the SFC compiler does not detect slotted styles, so slot
+   content never receives the -s scope id and :slotted() never matches. */
+.item-content > :deep(img) { padding: 5px; }
+.item-content > :deep(.tree-icon) { padding: 5px; box-sizing: content-box; }
+.item-content > :deep(.item-star), .item-content > :deep(.item-remove) {
   position: absolute; right: 0; display: none; align-items: center; justify-content: center;
   width: 20px; height: 20px; padding: 0; border: none; border-radius: 4px;
   background: var(--primary-background-color-light); color: inherit; cursor: pointer;
 }
-.item-content:hover :slotted(.item-star), .item-content:hover :slotted(.item-remove),
-:slotted(.item-star.active), :slotted(.item-star:focus-visible) { display: flex; }
-:slotted(.item-add) {
+.item-content:hover > :deep(.item-star), .item-content:hover > :deep(.item-remove),
+.item-content > :deep(.item-star.active), .item-content > :deep(.item-star:focus-visible) { display: flex; }
+.item-content > :deep(.item-add) {
   position: absolute; right: 20px; display: flex; align-items: center; justify-content: center;
   width: 20px; height: 20px; padding: 0; border: none; border-radius: 4px;
   background: var(--primary-background-color-light);
   box-shadow: -6px 0 6px var(--primary-background-color-light); color: #666; opacity: 0;
 }
-.item-content:hover :slotted(.item-add), :slotted(.item-add:focus-visible) { opacity: 1; }
-:slotted(.item-add:hover) { background: var(--primary-color-light); color: var(--color-text); }
-:slotted(.count-pill) {
+.item-content:hover > :deep(.item-add), .item-content > :deep(.item-add:focus-visible) { opacity: 1; }
+.item-content > :deep(.item-add:hover) { background: var(--primary-color-light); color: var(--color-text); }
+.item-content > :deep(.count-pill) {
   margin-left: auto; padding: 0 0.45rem; border-radius: 999px;
   background: var(--primary-background-color); color: var(--color-muted);
   font-size: 0.8rem; font-weight: normal;
 }
 /* Action icons never show a focus outline on click */
-:slotted(.item-star:focus), :slotted(.item-add:focus), :slotted(.item-remove:focus) {
+.item-content > :deep(.item-star:focus), .item-content > :deep(.item-add:focus), .item-content > :deep(.item-remove:focus) {
   outline: none;
 }

@@ -22,6 +22,10 @@
   (vue-facing-decorator, extending `AbstractComponent`) with the script in a
   separate `.ts` file and the styles in a separate `.css` file next to the
   `.vue` file, referenced via `src`.
+- Do not use `:slotted()` in the external `.css` files: the SFC compiler
+  only detects slotted styles in inline style blocks, so slot content
+  never gets the `-s` scope id and the rules silently never match. Style
+  slot content with `:deep()` instead (see `TreeRow.css`).
 
 ## Component model
 
