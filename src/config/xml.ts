@@ -37,6 +37,121 @@ export function modifyConfigXml(xml: string, modify: (root: Element) => void): s
 	return serializeConfigXml(config);
 }
 
+/**
+ * Repository clone URLs linked in a project config, in document order, deduplicated.
+ * Covers plain Git branch sources (<remote>) and Git SCM remotes
+ * (<hudson.plugins.git.UserRemoteConfig><url>), sources that store a clone URL in
+ * <repositoryUrl>/<gitUrl>/<url>, and hosted sources (GitHub/Bitbucket/GitLab/Gitea)
+ * that only store server + owner + repository name, which is composed into a URL.
+ * Unrelated URLs (webhooks, server/API endpoints, links) are not collected.
+ */
+export function repositoryUrlsFromConfig(xml: string): string[] {
+	let doc: Document;
+	try {
+		doc = parseConfigXml(xml).doc;
+	} catch {
+		return [];
+	}
+	const urls: string[] = [];
+	const add = (url: string | undefined) => {
+		const trimmed = url?.trim();
+		if (trimmed && !urls.includes(trimmed)) urls.push(trimmed);
+	};
+
+	// Direct clone URLs
+	for (const element of Array.from(doc.getElementsByTagName("*"))) {
+		if (element.children.length > 0) continue;
+		const tag = element.tagName;
+		if (tag === "serverUrl" || tag === "apiUri" || tag === "serverName") continue;
+		const url = element.textContent?.trim() ?? "";
+		if (!isCloneUrl(url)) continue;
+		const named = ["remote", "repository", "repositoryUrl", "gitUrl", "cloneUrl"].includes(tag);
+		if (named || (tag === "url" && hasAncestor(element, isSourceOrScm)) || hasAncestor(element, isSourceOrScm)) {
+			add(url);
+		}
+	}
+
+	// Hosted branch sources: server + owner + repository name, no clone URL stored
+	for (const source of Array.from(doc.getElementsByTagName("*"))) {
+		if (!isBranchSource(source)) continue;
+		add(composedRepositoryUrl(source));
+	}
+	return urls;
+}
+
+/** Clone URL: SSH syntax, or http(s) with at least owner/repository in the path */
+function isCloneUrl(url: string): boolean {
+	if (/^(git@|ssh:\/\/|git:\/\/)/.test(url)) return url.includes("/") || url.includes(":");
+	return /^https?:\/\/[^/\s]+\/[^/\s]+\/[^/\s]+/.test(url);
+}
+
+function isSourceOrScm(element: Element): boolean {
+	const tag = element.tagName;
+	return (
+		tag === "sources" ||
+		tag === "scm" ||
+		tag.endsWith("BranchSource") ||
+		tag.endsWith("SCMSource") ||
+		tag.endsWith("UserRemoteConfig") ||
+		tag.endsWith("GitSCM")
+	);
+}
+
+function hasAncestor(element: Element, matches: (ancestor: Element) => boolean): boolean {
+	for (let ancestor = element.parentElement; ancestor; ancestor = ancestor.parentElement) {
+		if (matches(ancestor)) return true;
+	}
+	return false;
+}
+
+function isBranchSource(element: Element): boolean {
+	return element.tagName.endsWith("SCMSource") ||
+		(element.tagName === "source" && element.parentElement?.tagName.endsWith("BranchSource") === true);
+}
+
+function childText(element: Element, ...tags: string[]): string | undefined {
+	for (const tag of tags) {
+		const text = findChild(element, tag)?.textContent?.trim();
+		if (text) return text;
+	}
+	return undefined;
+}
+
+/**
+ * Web/clone URL of a hosted branch source from its fields, e.g. Bitbucket
+ * (serverUrl + repoOwner + repository), GitHub (apiUri + repoOwner + repository),
+ * GitLab (serverUrl + projectPath), Bitbucket Server (serverUrl + projectKey +
+ * repositorySlug). Undefined if the fields do not identify a repository.
+ */
+function composedRepositoryUrl(source: Element): string | undefined {
+	const kind = `${source.tagName} ${source.getAttribute("class") ?? ""}`.toLowerCase();
+	const repository = childText(source, "repository", "repositorySlug", "projectPath", "project");
+	const owner = childText(source, "repoOwner", "owner", "projectOwner", "group");
+	const projectKey = childText(source, "projectKey");
+	const server = childText(source, "serverUrl")?.replace(/\/+$/, "");
+	if (!repository || isCloneUrl(repository)) return undefined;
+
+	// Bitbucket Server: web URL is <server>/projects/<key>/repos/<slug>
+	if (server && projectKey) return `${server}/projects/${projectKey}/repos/${repository}`;
+	// GitLab project path already contains the group(s)
+	if (repository.includes("/") && (kind.includes("gitlab") || childText(source, "projectPath"))) {
+		return `${server ?? "https://gitlab.com"}/${repository}`;
+	}
+	if (!owner) return undefined;
+	if (server) return `${server}/${owner}/${repository}`;
+	if (kind.includes("github")) {
+		const apiUri = childText(source, "apiUri")?.replace(/\/+$/, "");
+		// https://api.github.com -> github.com, https://host/api/v3 -> https://host
+		const host = !apiUri || apiUri.includes("api.github.com")
+			? "https://github.com"
+			: apiUri.replace(/\/api\/v3$/, "").replace(/\/\/api\./, "//");
+		return `${host}/${owner}/${repository}`;
+	}
+	if (kind.includes("bitbucket")) return `https://bitbucket.org/${owner}/${repository}`;
+	if (kind.includes("gitlab")) return `https://gitlab.com/${owner}/${repository}`;
+	return undefined;
+}
+
 function childElements(parent: Element): Element[] {
 	return Array.from(parent.children);
 }

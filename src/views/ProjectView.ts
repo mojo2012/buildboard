@@ -12,10 +12,12 @@ import { useJenkinsApi } from "#app/composables/useJenkinsApi.ts";
 import { useProjectOverview } from "#app/composables/useProjectOverview.ts";
 import { useRepositorySuggestions } from "#app/composables/useRepositorySuggestions.ts";
 import { getConfigSchema } from "#app/config/index.ts";
-import { parseConfigXml, serializeConfigXml } from "#app/config/xml.ts";
+import { parseConfigXml, repositoryUrlsFromConfig, serializeConfigXml } from "#app/config/xml.ts";
 import { itemRoute } from "#app/routing/itemRoutes.ts";
 import { AbstractComponent } from "#app/types/AbstractComponent.ts";
+import type { GitRepository } from "#app/types/utils/GitRepository.ts";
 import { errorMessage } from "#app/utils/errors.ts";
+import { repositoryName, repositoryWebUrl } from "#app/utils/gitLinks.ts";
 import { markRaw, toRef, watch } from "vue";
 import { Component, Prop, toNative } from "vue-facing-decorator";
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRouter, type Router } from "vue-router";
@@ -52,7 +54,7 @@ class ProjectView extends AbstractComponent {
 	private suggestions!: ReturnType<typeof useRepositorySuggestions>;
 
 	/** Config exactly as last returned by Jenkins, used to detect concurrent changes */
-	private serverXml = "";
+	public serverXml = "";
 	/** serverXml normalized by the browser's serializer, used to detect local changes */
 	private originalXml = "";
 
@@ -82,6 +84,24 @@ class ProjectView extends AbstractComponent {
 
 	public get overviewStartingBranch() {
 		return this.overview.startingBranch.value;
+	}
+
+	/** Git repositories linked in the saved config, for "Open Git repository" */
+	public get gitRepositories(): GitRepository[] {
+		const repositories: GitRepository[] = [];
+		for (const remoteUrl of repositoryUrlsFromConfig(this.serverXml)) {
+			const url = repositoryWebUrl(remoteUrl);
+			if (url && !repositories.some((repository) => repository.url === url)) {
+				repositories.push({ label: repositoryName(remoteUrl), url });
+			}
+		}
+		// Same repository name on several hosts: show the host to tell them apart
+		for (const repository of repositories) {
+			if (repositories.filter((other) => other.label === repository.label).length > 1) {
+				repository.label = `${repository.label} (${new URL(repository.url).host})`;
+			}
+		}
+		return repositories;
 	}
 
 	public get schema() {

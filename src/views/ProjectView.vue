@@ -17,7 +17,7 @@
       <Tabs :key="item.fullName" v-model="mainTab" :tabs="mainTabs" class="main-tabs">
         <template #overview>
           <ProjectOverview v-if="item.type === 'multibranch'"
-                           :project-url="item.url" :scan-log-url="item.url + 'indexing/console'"
+                           :project-url="item.url" :git-repositories="gitRepositories" :scan-log-url="item.url + 'indexing/console'"
                            :branches="overviewBranches" :scan="overviewScan"
                            :is-loading="isOverviewLoading" :is-refreshing="isOverviewRefreshing"
                            :error="overviewError" :message="overviewMessage"

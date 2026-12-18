@@ -7,6 +7,7 @@ import Spinner from "#app/components/Spinner.vue";
 import Toolbar from "#app/components/toolbar/Toolbar.vue";
 import { AbstractComponent } from "#app/types/AbstractComponent.ts";
 import type { ToolbarAction } from "#app/types/components/ToolbarAction.ts";
+import type { GitRepository } from "#app/types/utils/GitRepository.ts";
 import type { ProjectOverviewMessage } from "#app/types/composables/ProjectOverviewMessage.ts";
 import { buildDuration, isWaitingForInput, startedBy } from "#app/utils/builds.ts";
 import { formatDateTime, formatRelativeTime } from "#app/utils/format.ts";
@@ -25,6 +26,10 @@ class ProjectOverview extends AbstractComponent {
 	/** Jenkins URL of the project ("Open in Jenkins") */
 	@Prop({ type: String, required: true })
 	public projectUrl!: string;
+
+	/** Git repositories linked from the project (empty: no button) */
+	@Prop({ type: Array, required: true })
+	public gitRepositories!: GitRepository[];
 
 	/** Jenkins URL of the branch indexing log */
 	@Prop({ type: String, required: true })
@@ -72,8 +77,29 @@ class ProjectOverview extends AbstractComponent {
 				onClick: () => this.$emit("scan"),
 			},
 			{ id: "refresh", label: "Refresh", disabled: this.isRefreshing, onClick: () => this.$emit("refresh") },
+			...this.gitRepositoryActions,
 			{ id: "jenkins", label: "Open in Jenkins", href: this.projectUrl, end: true },
 		];
+	}
+
+	/** One repository: direct link; several: dropdown to choose; none: no button */
+	private get gitRepositoryActions(): ToolbarAction[] {
+		if (!this.gitRepositories.length) return [];
+		if (this.gitRepositories.length === 1) {
+			const repository = this.gitRepositories[0];
+			return [{ id: "git-repository", label: "Open Git repository", href: repository.url, title: repository.url, end: true }];
+		}
+		return [{
+			id: "git-repository",
+			label: "Open Git repository",
+			end: true,
+			menu: this.gitRepositories.map((repository) => ({
+				id: repository.url,
+				label: repository.label,
+				href: repository.url,
+				title: repository.url,
+			})),
+		}];
 	}
 
 	/** Result of the last scan as a build result for the badge */

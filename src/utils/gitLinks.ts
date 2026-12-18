@@ -117,6 +117,18 @@ export function gitRepositoryLinks(remoteUrl: string): GitRepositoryLinks | null
 	}
 }
 
+/**
+ * Web page of a repository clone URL, also for unknown (self-hosted) hosts:
+ * git@git.example.com:team/repo.git -> https://git.example.com/team/repo.
+ * Null if the URL cannot be parsed or has no repository path.
+ */
+export function repositoryWebUrl(remoteUrl: string): string | null {
+	const known = gitRepositoryLinks(remoteUrl);
+	if (known) return known.url;
+	const remote = parseRemote(remoteUrl);
+	return remote && remote.path.includes("/") ? `https://${remote.host}/${remote.path}` : null;
+}
+
 /** "origin/main", "refs/remotes/origin/main" -> "main" (Jenkins reports remote-tracking names) */
 export function plainBranchName(branch: string): string {
 	return branch.replace(/^refs\/remotes\/[^/]+\//, "").replace(/^refs\/heads\//, "").replace(/^origin\//, "");

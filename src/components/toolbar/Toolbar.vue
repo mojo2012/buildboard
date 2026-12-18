@@ -15,6 +15,14 @@
             {{ action.label }}
             <ToolbarIconSvg icon="external" />
           </a>
+          <template v-else-if="action.menu">
+            <a v-for="item in action.menu" :key="item.id" :href="item.href" target="_blank" rel="noopener"
+               role="menuitem" class="menu-item" :title="item.title" @click="isMenuOpen = false">
+              <span class="menu-icon"></span>
+              {{ action.label }}: {{ item.label }}
+              <ToolbarIconSvg icon="external" />
+            </a>
+          </template>
           <button v-else type="button" role="menuitem" class="menu-item" :disabled="action.disabled" :title="action.title"
                   @click="runFromMenu(action)">
             <span class="menu-icon"><ToolbarIconSvg v-if="action.icon" :icon="action.icon" :spinning="action.busy" /></span>
